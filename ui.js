@@ -65,7 +65,7 @@ const tag = (id) => '<b style="color:' + who(id).color + '">' + escapeText(who(i
 const clock = (t) =>
   [Math.floor(t / 3600), Math.floor(t / 60) % 60].map((v) => String(v).padStart(2, "0")).join(":");
 const dialog = document.querySelector("dialog");
-let selected = registry.slice(0, 8),
+let selected = registry.slice(),
   mode = "ready",
   current,
   feed = [],
@@ -81,10 +81,10 @@ function syncUI() {
     live = current.tanks.filter((t) => t.hp).length;
   $("sideTitle").textContent = ready ? "参战智能体" : finished ? "对局排名" : "存活智能体";
   $("count").innerHTML =
-    "<b>" + (ready ? selected.length : live) + "</b> / " + (ready ? 8 : selected.length);
+    "<b>" + (ready ? selected.length : live) + "</b> / " + (ready ? registry.length : selected.length);
   $("count").hidden = finished;
   $("all").hidden = !ready;
-  $("all").textContent = selected.length === 8 ? "清空" : registry.length > 8 ? "补满" : "全选";
+  $("all").textContent = selected.length === registry.length ? "清空" : "全选";
   $("mapName").textContent = current.map.name;
   $("map").disabled = !ready;
   $("mapLabel").children[2].hidden = !ready;
@@ -107,7 +107,6 @@ function syncUI() {
   }[mode];
   $("mainBtn").innerHTML = icon(glyph) + text;
   $("mainBtn").disabled = ready && selected.length < 2;
-  $("roster").className = ready && registry.length > 8 ? "overflow" : "";
   const list = ready
     ? registry
     : finished
@@ -168,11 +167,7 @@ $("roster").onclick = (e) => {
   if (!id || mode !== "ready") return;
   const a = who(id);
   if (selected.includes(a)) selected = selected.filter((t) => t !== a);
-  else if (selected.length < 8) selected = registry.filter((t) => selected.includes(t) || t === a);
-  else {
-    $("feed").textContent = "最多 8 个智能体，请先取消一个";
-    return;
-  }
+  else selected = registry.filter((t) => selected.includes(t) || t === a);
   const scroll = $("roster").scrollTop;
   preview();
   $("roster").scrollTop = scroll;
@@ -180,11 +175,7 @@ $("roster").onclick = (e) => {
 };
 $("map").onchange = preview;
 $("all").onclick = () => {
-  if (selected.length === 8) selected = [];
-  else {
-    const extra = registry.filter((a) => !selected.includes(a)).slice(0, 8 - selected.length);
-    selected = registry.filter((a) => selected.includes(a) || extra.includes(a));
-  }
+  selected = selected.length === registry.length ? [] : registry.slice();
   preview();
 };
 $("speed").onchange = () => {
@@ -344,7 +335,7 @@ $("reset").onclick = () => {
 $("rulesBtn").onclick = () =>
   modal(
     "对战规则",
-    "<p><strong>自由混战</strong>　选择 2 至 8 个智能体。每局随机分配出生点，所有坦克性能相同，自动移动、转炮和开火。最后存活的智能体获胜。</p>" +
+    "<p><strong>自由混战</strong>　至少选择 2 个智能体，可全选所有已加载角色。每局随机分配出生点，所有坦克性能相同，自动移动、转炮和开火。最后存活的智能体获胜。</p>" +
       `<p><strong>统一性能</strong>　所有角色初始生命值 ${rules.hp}，最高移速 ${rules.speed} 单位/秒，炮塔每秒最多旋转 ${Math.round((rules.turn * 180) / Math.PI)}°，每秒决策 ${rules.decisionHz} 次。</p>` +
       `<p><strong>火力</strong>　每 ${rules.reload / rules.hz} 秒可开一炮，弹速 ${rules.shotSpeed} 单位/秒，命中伤害 ${rules.damage}。炮弹最多反弹 ${rules.bounces} 次，不会伤到发射者。</p>` +
       "<p><strong>决胜阶段</strong>　第 35 秒起安全区逐渐缩小，圈外每半秒扣 10 点生命。第 65 秒起全场扣血。如果最后几辆车在同一帧全部出局，依次比较击杀数、有效伤害，仍相同则按开局种子抽签。</p>" +

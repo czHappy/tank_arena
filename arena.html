@@ -343,7 +343,6 @@ aside {
   flex: 1;
   display: grid;
   gap: clamp(6px, 0.9vh, 12px);
-  grid-template-rows: repeat(8, minmax(0, 1fr));
   min-height: 0;
   position: relative;
 }
@@ -551,7 +550,8 @@ th:nth-child(2) {
   margin: 12px 0;
 }
 @media (min-width: 981px) {
-  #roster.overflow {
+  #roster {
+    inset: clamp(54px, 6.9vh, 72px) 14px clamp(88px, 11vh, 118px);
     overflow: auto;
     position: absolute;
     display: flex;
@@ -560,13 +560,10 @@ th:nth-child(2) {
   aside {
     position: relative;
   }
-  #roster.overflow {
-    inset: clamp(54px, 6.9vh, 72px) 14px clamp(88px, 11vh, 118px);
+  #roster .row {
+    flex: 1 0 38px;
   }
-  .overflow .row {
-    flex: 1 0 44px;
-  }
-  aside:has(.overflow) .buttons {
+  aside .buttons {
     margin-top: auto;
   }
 }
@@ -594,8 +591,9 @@ th:nth-child(2) {
     width: 94%;
   }
   #roster {
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 50vh;
+    overflow-y: auto;
   }
   .row {
     min-height: 54px;
@@ -921,8 +919,14 @@ const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function inside(x, y, [l, t, w, h], r = 0) {
   return x > l - r && x < l + w + r && y > t - r && y < t + h + r;
 }
-function blocked(x, y, walls, r = R) {
-  return x < r || y < r || x > W - r || y > H - r || walls.some((w) => inside(x, y, w, r));
+function blocked(x, y, walls, r = R, bounds = rules) {
+  return (
+    x < r ||
+    y < r ||
+    x > bounds.width - r ||
+    y > bounds.height - r ||
+    walls.some((w) => inside(x, y, w, r))
+  );
 }
 function random(seed) {
   return () => {
@@ -978,28 +982,65 @@ function control(input, tank) {
     fire: input?.fire === true,
   };
 }
+// Keep the original spawn pool and shuffle for existing seeds. Add widely spaced
+// cells for larger rosters, expanding the border only when the grid fills up.
+function layoutFor(base, count) {
+  for (let scale = 1; ; scale++) {
+    const offsetX = ((scale - 1) * W) / 2,
+      offsetY = ((scale - 1) * H) / 2;
+    const limits =
+      scale === 1 ? rules : Object.freeze({ ...rules, width: W * scale, height: H * scale });
+    const walls = base.walls.map(([x, y, w, h]) => [x + offsetX, y + offsetY, w, h]);
+    const places = spawns.map(([x, y]) => [
+      x + offsetX,
+      (blocked(x, y, base.walls) ? 310 : y) + offsetY,
+    ]);
+    const layout = { map: { ...base, walls }, limits, places };
+    if (places.length >= count) return layout;
+    const cells = [];
+    const spacing = 3 * R;
+    for (let y = 85; y <= limits.height - 85; y += spacing) {
+      for (let x = 70; x <= limits.width - 70; x += spacing) {
+        if (!blocked(x, y, walls, R + 8, limits)) cells.push({ x, y, gap: Infinity });
+      }
+    }
+    if (cells.length + places.length < count) continue;
+    const update = ([x, y]) => {
+      for (const cell of cells) cell.gap = Math.min(cell.gap, (cell.x - x) ** 2 + (cell.y - y) ** 2);
+    };
+    places.forEach(update);
+    while (places.length < count && cells.length) {
+      const cell = cells.reduce((a, b) => (a.gap >= b.gap ? a : b));
+      if (cell.gap < spacing ** 2) break;
+      places.push([cell.x, cell.y]);
+      update(places.at(-1));
+    }
+    if (places.length >= count) return layout;
+  }
+}
 class Match {
   constructor(players, map = 0, seed = 1, preview = false) {
-    this.map = maps[map];
+    const { map: field, limits, places } = layoutFor(maps[map], players.length);
+    this.map = field;
+    this.rules = limits;
+    this.initialRadius = 730 * (limits.width / W);
     this.seed = seed;
     this.tick = 0;
     this.events = [];
     this.bullets = [];
     this.result = null;
-    this.zone = { x: W / 2, y: H / 2, radius: 730, active: false };
-    const rng = random(seed),
-      places = spawns.slice();
+    this.zone = { x: limits.width / 2, y: limits.height / 2, radius: this.initialRadius, active: false };
+    const rng = random(seed);
     const defaultPreview =
-      preview && players.every((a) => registry.includes(a) && registry.indexOf(a) < 8);
+      preview && players.every((a) => registry.includes(a) && registry.indexOf(a) < places.length);
     if (!preview)
       for (let i = places.length - 1; i > 0; i--) {
         let j = Math.floor(rng() * (i + 1));
         [places[i], places[j]] = [places[j], places[i]];
       }
     this.tanks = players.map((a, i) => {
-      let [x, y] = places[defaultPreview ? registry.indexOf(a) : i];
-      if (blocked(x, y, this.map.walls)) y = 310;
-      const angle = Math.atan2(H / 2 - y, W / 2 - x);
+      const [x, y] = places[defaultPreview ? registry.indexOf(a) : i];
+      const angle = Math.atan2(this.zone.y - y, this.zone.x - x);
       const t = {
         ...a,
         x,
@@ -1049,7 +1090,7 @@ class Match {
           self: states[i],
           enemies: states.filter((_, j) => j !== i),
         });
-        const input = decide({ ...view, rules });
+        const input = decide({ ...view, rules: this.rules });
         if (typeof input?.then === "function") {
           Promise.resolve(input).catch(() => {});
           throw Error("决策必须同步返回");
@@ -1069,7 +1110,7 @@ class Match {
       y = t.y;
     t.angle += clamp(angleDiff(c.aim, t.angle), -rules.turn / STEP, rules.turn / STEP);
     const free = (a, b) =>
-      !blocked(a, b, this.map.walls) &&
+      !blocked(a, b, this.map.walls, R, this.rules) &&
       !live.some((o) => o !== t && Math.hypot(a - o.x, b - o.y) < 2 * R);
     if (free(x + c.dx * delta, y)) t.x += c.dx * delta;
     if (free(t.x, y + c.dy * delta)) t.y += c.dy * delta;
@@ -1111,7 +1152,7 @@ class Match {
   }
   fly(b, live) {
     if (++b.age > rules.shotLife) return false;
-    const hit = (x, y) => blocked(x, y, this.map.walls, rules.shotRadius);
+    const hit = (x, y) => blocked(x, y, this.map.walls, rules.shotRadius, this.rules);
     const x = b.x + b.vx / STEP,
       y = b.y + b.vy / STEP;
     if (hit(x, y)) {
@@ -1140,7 +1181,7 @@ class Match {
     const s = this.tick / STEP,
       z = this.zone;
     z.active = s >= rules.shrinkAt;
-    z.radius = 730 * clamp((rules.closeAt - s) / (rules.closeAt - rules.shrinkAt), 0, 1);
+    z.radius = this.initialRadius * clamp((rules.closeAt - s) / (rules.closeAt - rules.shrinkAt), 0, 1);
     if (s === rules.shrinkAt) this.emit("zone");
     if (this.tick % (STEP / rules.decisionHz) === 0) this.decide(live);
     for (const t of live) this.move(t, live);
@@ -1173,7 +1214,7 @@ class Match {
       format: "tank-arena/1",
       seed: this.seed,
       map: this.map,
-      rules,
+      rules: this.rules,
       ticks: this.tick,
       players: this.result.map((t) => ({
         id: t.id,
@@ -1256,12 +1297,12 @@ function clearPath(a, b, walls, r) {
   });
 }
 // Cache a graph of walkable corners, then search it when a wall blocks the target.
-function navigatorFor(walls) {
+function navigatorFor(walls, bounds) {
   const points = [];
   for (const [x, y, w, h] of walls)
     for (const px of [x - 27, x + w + 27])
       for (const py of [y - 27, y + h + 27])
-        if (!blocked(px, py, walls, R + 1)) points.push({ x: px, y: py });
+        if (!blocked(px, py, walls, R + 1, bounds)) points.push({ x: px, y: py });
   const links = points.map((a) => points.filter((b) => a !== b && clearPath(a, b, walls, R)));
   return (a, b) => {
     if (clearPath(a, b, walls, R)) return b;
@@ -1312,7 +1353,7 @@ class Tactics {
   }
 
   engage({ self: a, walls, bullets, zone, rules, tick }, b, { range, strafe, lead, dodge }) {
-    this.route ??= navigatorFor(walls);
+    this.route ??= navigatorFor(walls, rules);
     if (this.random() < 0.045) this.side *= -1;
     const d = dist(a, b);
     const travel = Math.min(0.85, d / rules.shotSpeed) * lead;
@@ -1325,8 +1366,8 @@ class Tactics {
     if ((zone.active && dist(a, zone) > zone.radius - 62) || !visible) {
       const goal =
         zone.active && dist(a, zone) > zone.radius - 62
-          ? blocked(zone.x, zone.y, walls)
-            ? { x: 600, y: 340 }
+          ? blocked(zone.x, zone.y, walls, R, rules)
+            ? { x: zone.x, y: zone.y - 50 }
             : zone
           : b;
       const p = this.route(a, goal),
@@ -1338,7 +1379,7 @@ class Tactics {
         speed = clamp((d - range) / 50, -1, 1);
       dx = Math.cos(u) * speed - Math.sin(u) * this.side * strafe;
       dy = Math.sin(u) * speed + Math.cos(u) * this.side * strafe;
-      if (blocked(a.x + dx * 24, a.y + dy * 24, walls)) this.side *= -1;
+      if (blocked(a.x + dx * 24, a.y + dy * 24, walls, R, rules)) this.side *= -1;
     }
     let urgency = dodge;
     for (const p of bullets) {
@@ -1363,21 +1404,23 @@ class Tactics {
 }
 
       const loadErrors = [];
-      for (const [name, source] of [["gpt-6-3-astra-high.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class AstraHigh extends TankAgent {\n    static meta = {\n      id: \"gpt-6-3-astra-high\",\n      name: \"GPT-6-3-Astra-High\",\n      color: \"#c4fa68\",\n      style: \"预判反击\",\n      version: \"1.1\",\n    };\n    side = this.random() \u003c 0.5 ? -1 : 1;\n    focus = \"\";\n    /** @type {{x:number,y:number}[]} */\n    corners = [];\n    /** @type {number[][]} */\n    paths = [];\n\n    /** @param {Observation} view */\n    decide({ self: s, enemies, bullets, zone, walls, rules: r }) {\n      const { speed, shotSpeed, hz, radius, shotRadius } = r;\n      const hit = radius + shotRadius;\n      const period = hz / r.decisionHz;\n      const distance = (x = 0, y = 0) => Math.sqrt(x * x + y * y);\n      const diff = (a = 0, b = 0) => Math.atan2(Math.sin(a - b), Math.cos(a - b));\n      const blocked = (x = 0, y = 0, pad = radius) => {\n        if (x \u003c pad || x > r.width - pad || y \u003c pad || y > r.height - pad) return true;\n        for (const w of walls)\n          if (x > w[0] - pad && x \u003c w[0] + w[2] + pad && y > w[1] - pad && y \u003c w[1] + w[3] + pad)\n            return true;\n        return false;\n      };\n      // Intersect a swept segment with each expanded wall.\n      const clear = (x = 0, y = 0, u = 0, v = 0, pad = radius) => {\n        const ix = 1 / (u - x || 1e-9),\n          iy = 1 / (v - y || 1e-9);\n        for (const w of walls) {\n          const a = (w[0] - pad - x) * ix,\n            b = (w[0] + w[2] + pad - x) * ix;\n          const c = (w[1] - pad - y) * iy,\n            d = (w[1] + w[3] + pad - y) * iy;\n          if (Math.max(0, Math.min(a, b), Math.min(c, d)) \u003c= Math.min(1, Math.max(a, b), Math.max(c, d)))\n            return false;\n        }\n        return true;\n      };\n\n      // Prefer an open firing lane, a quick finish and continuity while turning.\n      const contacts = enemies.map((e) => {\n        const d = distance(e.x - s.x, e.y - s.y);\n        const visible = clear(s.x, s.y, e.x, e.y, shotRadius);\n        const bearing = Math.atan2(e.y - s.y, e.x - s.x);\n        const turn = Math.abs(diff(s.angle, bearing));\n        const cost =\n          d +\n          (visible ? 0 : 350) +\n          e.hp * 0.9 +\n          (e.hp \u003c= r.damage ? -60 : 0) +\n          35 * turn -\n          (this.focus === e.id ? 45 : 0);\n        return { e, d, visible, bearing, cost };\n      });\n      const target = contacts.reduce((a, b) => (a.cost \u003c= b.cost ? a : b));\n      const { e, d, visible, bearing } = target;\n      this.focus = e.id;\n      const zoneDistance = distance(s.x - zone.x, s.y - zone.y);\n      const escape = zone.active && zoneDistance > zone.radius - 78;\n      let gx = escape ? zone.x : e.x,\n        gy = escape ? zone.y : e.y;\n      if (escape && blocked(gx, gy)) gy -= radius * 2;\n      const routing = escape || !visible;\n      // Cache all-pairs distances between walkable corners. Only the two endpoints change.\n      if (routing && !clear(s.x, s.y, gx, gy)) {\n        const pts = this.corners;\n        if (!pts.length) {\n          const p = radius + 5;\n          for (const [x, y, w, h] of walls)\n            for (const u of [x - p, x + w + p])\n              for (const v of [y - p, y + h + p]) {\n                if (!blocked(u, v)) pts.push({ x: u, y: v });\n              }\n          const paths = (this.paths = pts.map((a) =>\n            pts.map((b) => (clear(a.x, a.y, b.x, b.y) ? distance(a.x - b.x, a.y - b.y) : Infinity)),\n          ));\n          for (let k = 0; k \u003c paths.length; k++) {\n            const row = paths[k];\n            for (const from of paths)\n              for (let j = 0; j \u003c pts.length; j++) from[j] = Math.min(from[j], from[k] + row[j]);\n          }\n        }\n        const ends = pts.map((p) => (clear(p.x, p.y, gx, gy) ? distance(p.x - gx, p.y - gy) : Infinity));\n        let best = Infinity;\n        pts.forEach((a, i) => {\n          const start = distance(a.x - s.x, a.y - s.y);\n          if (start \u003c 3 || !clear(s.x, s.y, a.x, a.y)) return;\n          for (let j = 0; j \u003c pts.length; j++) {\n            const cost = start + this.paths[i][j] + ends[j];\n            if (cost \u003c best) {\n              best = cost;\n              gx = a.x;\n              gy = a.y;\n            }\n          }\n        });\n      }\n\n      // Predict live shells at the same frame rate as the match, including ricochets.\n      const horizon = period * 5;\n      const threats = [];\n      for (const bullet of bullets) {\n        if (\n          bullet.owner === s.id ||\n          distance(s.x - bullet.x, s.y - bullet.y) > ((speed + shotSpeed) * horizon) / hz + hit + 15\n        )\n          continue;\n        let { x, y, bounces } = bullet,\n          vx = bullet.vx / hz,\n          vy = bullet.vy / hz;\n        for (let i = 1; i \u003c= horizon && bullet.age + i \u003c= r.shotLife; i++) {\n          if (blocked(x + vx, y + vy, shotRadius)) {\n            if (bounces++ >= r.bounces) break;\n            const h = blocked(x + vx, y, shotRadius),\n              v = blocked(x, y + vy, shotRadius);\n            if (h || !v) vx = -vx;\n            if (v || !h) vy = -vy;\n          } else {\n            x += vx;\n            y += vy;\n          }\n          const reach = (speed * i) / hz + hit + 18;\n          if ((x - s.x) ** 2 + (y - s.y) ** 2 \u003c reach * reach) threats.push({ x, y, i });\n        }\n      }\n\n      // Press during an enemy reload. Otherwise leave enough distance to sidestep.\n      const opening = e.cooldown - s.cooldown;\n      const duel = enemies.length === 1;\n      const crowded = contacts.filter((c) => c.d \u003c 385 && c.visible).length > 1;\n      const range = duel ? (opening > 19 && d \u003c 255 ? 75 : 199) : crowded ? 330 : 258;\n      const approach = Math.max(-1, Math.min(1, (d - range) / 55));\n      if (this.random() \u003c 0.065) this.side *= -1;\n      const goal = routing\n        ? Math.atan2(gy - s.y, gx - s.x)\n        : bearing + Math.atan2(this.side * 0.69, approach);\n      const stride = (speed * period) / hz;\n      let dx = 0,\n        dy = 0,\n        best = -Infinity;\n      // Re-plan every decision. Check full and partial moves against the predicted shell paths.\n      for (let k = -1; k \u003c 36; k++) {\n        const a = goal + ((k >= 24 ? (k - 24) * 2 : k) * Math.PI) / 12,\n          f = k \u003c 0 ? 0 : k \u003c 24 ? 1 : 0.5;\n        const ux = Math.cos(a) * f,\n          uy = Math.sin(a) * f;\n        const x = s.x + ux * stride,\n          y = s.y + uy * stride;\n        if (blocked(x, y)) continue;\n        let score = 16 * Math.cos(a - goal) * f + (3 * (s.vx * ux + s.vy * uy)) / speed;\n        let danger = 0;\n        for (const q of threats) {\n          const t = q.i / hz;\n          let px = s.x + ux * speed * t,\n            py = s.y + uy * speed * t;\n          if (q.i > period && blocked(px, py)) {\n            if (blocked(px, y)) px = x;\n            if (blocked(px, py)) py = y;\n          }\n          const gap = distance(q.x - px, q.y - py) - hit;\n          const risk = gap \u003c 2 ? 1000 + Math.max(0, -gap) * 6 : Math.max(0, 13 - gap) * 4;\n          danger = Math.max(danger, risk / (1 + 6 * t));\n        }\n        score -= danger;\n        // Leave clearance to finish a dodge, but permit tight turns around cover.\n        if (blocked(x + ux * stride, y + uy * stride)) score -= routing ? 3 : 14;\n        if (blocked(x, y, radius + 24)) score -= routing ? 1 : duel ? 10 : 6;\n        if (blocked(x, y, radius + 10)) score -= routing ? 1 : duel ? 13 : 8;\n        if (zone.active) score -= Math.max(0, distance(x - zone.x, y - zone.y) - zone.radius + 18) * 3;\n        for (const c of contacts) {\n          if (c.d > 440) continue;\n          const gap = distance(c.e.x - x, c.e.y - y);\n          if (gap \u003c 2 * radius) score -= 80;\n          if (c.visible) {\n            // Avoid being pinned at a wall by a rapidly closing opponent.\n            const futureGap = distance(c.e.x + 0.3 * c.e.vx - x, c.e.y + 0.3 * c.e.vy - y);\n            if (duel) score -= Math.max(0, 155 - futureGap) * 0.64;\n            const safe = duel ? (c.e.cooldown > 20 ? 75 : 175) : 215;\n            score -= Math.max(0, safe - gap) * (escape ? 0.25 : 1.1);\n            if (c.e.id !== e.id) score -= Math.max(0, 390 - gap) * (escape ? 0.18 : 1.05);\n            if (duel && gap \u003c 235 && c.e.cooldown \u003c= period) {\n              const ex = x - c.e.x,\n                ey = y - c.e.y,\n                co = Math.cos(c.e.angle),\n                si = Math.sin(c.e.angle);\n              const perp = Math.abs(ey * co - ex * si);\n              if (ex * co + ey * si > 0) score -= Math.max(0, 55 - perp) * 0.61;\n            }\n          }\n        }\n        // Distance alone rewards retreating all the way into a corner. Keep a lane\n        // open on at least one side, even if we must pass slightly closer to an enemy.\n        const edgeX = Math.min(x, r.width - x) - radius;\n        const edgeY = Math.min(y, r.height - y) - radius;\n        const exitRoom = Math.max(edgeX, edgeY);\n        score -= Math.max(0, 96 - exitRoom) * 2.7;\n        score -= Math.max(0, 33 - Math.min(edgeX, edgeY)) * 0.75;\n        if (!f && exitRoom \u003c 115) score -= 12;\n        if (score > best) {\n          best = score;\n          dx = ux;\n          dy = uy;\n        }\n      }\n\n      // Solve the intercept time, tracing the target up to the first wall.\n      const rx = e.x - s.x,\n        ry = e.y - s.y;\n      const dot = rx * e.vx + ry * e.vy,\n        den = shotSpeed ** 2 - e.vx ** 2 - e.vy ** 2;\n      const time = Math.min(0.68, (dot + Math.sqrt(dot * dot + den * d * d)) / den);\n      let tx = e.x,\n        ty = e.y;\n      const steps = Math.ceil(time * 20);\n      for (let i = 0; i \u003c steps; i++) {\n        const x = tx + (e.vx * time) / steps,\n          y = ty + (e.vy * time) / steps;\n        if (!blocked(x, ty)) tx = x;\n        if (!blocked(tx, y)) ty = y;\n      }\n      const lead = d \u003c 170 ? 0.93 : 0.85;\n      const ax = e.x + (tx - e.x) * lead,\n        ay = e.y + (ty - e.y) * lead;\n      const aim = clear(s.x, s.y, ax, ay, shotRadius) ? Math.atan2(ay - s.y, ax - s.x) : bearing;\n      const tolerance = r.turn / hz + Math.min(0.21, (hit * 0.65) / d);\n      const fire = visible && Math.abs(diff(aim, s.angle)) \u003c tolerance;\n      return { dx, dy, aim, fire };\n    }\n  },\n);\n"],["viper.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Viper extends TankAgent {\n    static meta = { id: \"viper\", name: \"Viper\", color: \"#39f6ba\", style: \"灵活游击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 190,\n        strafe: 0.78,\n        lead: 0.75,\n        dodge: 0.38,\n      });\n    }\n  },\n);\n"],["blaze.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Blaze extends TankAgent {\n    static meta = { id: \"blaze\", name: \"Blaze\", color: \"#ff6861\", style: \"近身突击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 65,\n        strafe: 0.22,\n        lead: 0.55,\n        dodge: 0.14,\n      });\n    }\n  },\n);\n"],["ghost.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Ghost extends TankAgent {\n    static meta = { id: \"ghost\", name: \"Ghost\", color: \"#bc91ff\", style: \"远程狙击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 390,\n        strafe: 0.26,\n        lead: 1,\n        dodge: 0.29,\n      });\n    }\n  },\n);\n"],["atlas.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Atlas extends TankAgent {\n    static meta = { id: \"atlas\", name: \"Atlas\", color: \"#ff994d\", style: \"稳守反击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 262,\n        strafe: 0.14,\n        lead: 0.85,\n        dodge: 0.4,\n      });\n    }\n  },\n);\n"],["echo.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Echo extends TankAgent {\n    static meta = { id: \"echo\", name: \"Echo\", color: \"#39e5ff\", style: \"预判追击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 148,\n        strafe: 0.38,\n        lead: 1,\n        dodge: 0.24,\n      });\n    }\n  },\n);\n"],["flash.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Flash extends TankAgent {\n    static meta = { id: \"flash\", name: \"Flash\", color: \"#ffda4d\", style: \"高速绕袭\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 120,\n        strafe: 1,\n        lead: 0.5,\n        dodge: 0.34,\n      });\n    }\n  },\n);\n"],["frost.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Frost extends TankAgent {\n    static meta = { id: \"frost\", name: \"Frost\", color: \"#609dff\", style: \"极限闪避\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 228,\n        strafe: 0.58,\n        lead: 0.6,\n        dodge: 0.56,\n      });\n    }\n  },\n);\n"],["nova.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Nova extends TankAgent {\n    static meta = { id: \"nova\", name: \"Nova\", color: \"#ff7ac2\", style: \"残血收割\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view, 4);\n      return this.tactics.engage(view, target, {\n        range: 176,\n        strafe: 0.45,\n        lead: 0.8,\n        dodge: 0.27,\n      });\n    }\n  },\n);\n"],["qwen4-max.js","/// \u003creference path=\"../agent.d.ts\" />\n// Qwen4-Max · 弹性猎杀：按装填差自适应交战距离，威胁场评分移动，迭代截击瞄准。\nregisterAgent(\n  class Qwen4Max extends TankAgent {\n    static meta = {\n      id: \"qwen4-max\",\n      name: \"Qwen4-Max\",\n      color: \"#a78bfa\",\n      style: \"弹性猎杀\",\n      version: \"1.1\",\n    };\n    side = this.random() \u003c 0.5 ? -1 : 1;\n    focus = \"\";\n    /** @type {{x:number,y:number}[]|null} */\n    nodes = null;\n    /** @type {number[][]} */\n    links = [];\n\n    /** @param {Observation} view */\n    decide({ self: s, enemies, bullets, walls, zone, rules: r, tick }) {\n      const { speed, shotSpeed, hz, radius, shotRadius } = r;\n      const hit = radius + shotRadius;\n      const period = hz / r.decisionHz;\n      const dist = (x = 0, y = 0) => Math.sqrt(x * x + y * y);\n      const diff = (a = 0, b = 0) => Math.atan2(Math.sin(a - b), Math.cos(a - b));\n      const blocked = (x = 0, y = 0, pad = radius) => {\n        if (x \u003c pad || x > r.width - pad || y \u003c pad || y > r.height - pad) return true;\n        for (const w of walls)\n          if (x > w[0] - pad && x \u003c w[0] + w[2] + pad && y > w[1] - pad && y \u003c w[1] + w[3] + pad)\n            return true;\n        return false;\n      };\n      // 线段与膨胀墙求交（slab 法），pad 为安全余量。\n      const clear = (x = 0, y = 0, u = 0, v = 0, pad = radius) => {\n        const ix = 1 / (u - x || 1e-9),\n          iy = 1 / (v - y || 1e-9);\n        for (const w of walls) {\n          const a = (w[0] - pad - x) * ix,\n            b = (w[0] + w[2] + pad - x) * ix,\n            c = (w[1] - pad - y) * iy,\n            d = (w[1] + w[3] + pad - y) * iy;\n          if (Math.max(0, Math.min(a, b), Math.min(c, d)) \u003c= Math.min(1, Math.max(a, b), Math.max(c, d)))\n            return false;\n        }\n        return true;\n      };\n\n      // 选敌：射线通畅优先，兼顾残血收割、炮塔转向成本与目标连续性。\n      const contacts = enemies.map((e) => {\n        const d = dist(e.x - s.x, e.y - s.y);\n        const visible = clear(s.x, s.y, e.x, e.y, shotRadius);\n        const bearing = Math.atan2(e.y - s.y, e.x - s.x);\n        const turn = Math.abs(diff(s.angle, bearing));\n        const cost =\n          d +\n          (visible ? 0 : 340) +\n          e.hp * 0.8 -\n          (e.hp \u003c= r.damage ? 70 : 0) +\n          30 * turn -\n          (this.focus === e.id ? 42 : 0);\n        return { e, d, visible, bearing, cost };\n      });\n      const target = contacts.reduce((a, b) => (a.cost \u003c= b.cost ? a : b));\n      const { e, d, visible, bearing } = target;\n      this.focus = e.id;\n\n      // 收圈优先：靠近圈边即向圈内安全点转移。\n      const zoneGap = dist(s.x - zone.x, s.y - zone.y);\n      const escape = zone.active && zoneGap > zone.radius - 108;\n      let gx = e.x,\n        gy = e.y;\n      if (escape) {\n        gx = zone.x;\n        gy = zone.y;\n        if (blocked(gx, gy)) {\n          outer: for (const ring of [40, 80, 120])\n            for (let k = 0; k \u003c 8; k++) {\n              const a = (k * Math.PI) / 4;\n              const x = zone.x + Math.cos(a) * ring,\n                y = zone.y + Math.sin(a) * ring;\n              if (!blocked(x, y)) {\n                gx = x;\n                gy = y;\n                break outer;\n              }\n            }\n        }\n      }\n      const routing = escape || !visible;\n      // 墙后寻路：缓存角点图，每次决策跑一遍 Dijkstra 取首跳。\n      if (routing && !clear(s.x, s.y, gx, gy)) {\n        if (!this.nodes) {\n          const p = radius + 6;\n          const pts = [];\n          for (const [x, y, w, h] of walls)\n            for (const u of [x - p, x + w + p])\n              for (const v of [y - p, y + h + p]) if (!blocked(u, v)) pts.push({ x: u, y: v });\n          this.nodes = pts;\n          this.links = pts.map((a) =>\n            pts.map((b) => (a !== b && clear(a.x, a.y, b.x, b.y) ? dist(a.x - b.x, a.y - b.y) : Infinity)),\n          );\n        }\n        const pts = this.nodes,\n          n = pts.length;\n        const g = new Array(n).fill(Infinity),\n          first = new Array(n).fill(-1),\n          done = new Array(n).fill(false);\n        for (let i = 0; i \u003c n; i++)\n          if (clear(s.x, s.y, pts[i].x, pts[i].y)) {\n            g[i] = dist(pts[i].x - s.x, pts[i].y - s.y);\n            first[i] = i;\n          }\n        let best = Infinity,\n          hop = -1;\n        for (let iter = 0; iter \u003c n; iter++) {\n          let u = -1,\n            low = Infinity;\n          for (let i = 0; i \u003c n; i++) if (!done[i] && g[i] \u003c low) ((low = g[i]), (u = i));\n          if (u \u003c 0) break;\n          done[u] = true;\n          if (clear(pts[u].x, pts[u].y, gx, gy)) {\n            const total = g[u] + dist(pts[u].x - gx, pts[u].y - gy);\n            if (total \u003c best) {\n              best = total;\n              hop = first[u];\n            }\n          }\n          for (let v = 0; v \u003c n; v++) {\n            const w = this.links[u][v];\n            if (w \u003c Infinity && g[u] + w \u003c g[v]) {\n              g[v] = g[u] + w;\n              first[v] = first[u];\n            }\n          }\n        }\n        if (hop >= 0) {\n          gx = pts[hop].x;\n          gy = pts[hop].y;\n        }\n      }\n\n      // 逐帧推演敌方炮弹（含一次反弹），收集半秒内可能触及自身的威胁点。\n      const horizon = period * 6;\n      const threats = [];\n      for (const b of bullets) {\n        if (\n          b.owner === s.id ||\n          dist(s.x - b.x, s.y - b.y) > ((speed + shotSpeed) * horizon) / hz + hit + 16\n        )\n          continue;\n        let { x, y, bounces } = b,\n          vx = b.vx / hz,\n          vy = b.vy / hz;\n        for (let i = 1; i \u003c= horizon && b.age + i \u003c= r.shotLife; i++) {\n          if (blocked(x + vx, y + vy, shotRadius)) {\n            if (bounces++ >= r.bounces) break;\n            const h = blocked(x + vx, y, shotRadius),\n              v = blocked(x, y + vy, shotRadius);\n            if (h || !v) vx = -vx;\n            if (v || !h) vy = -vy;\n          } else {\n            x += vx;\n            y += vy;\n          }\n          const reach = (speed * i) / hz + hit + 16;\n          if ((x - s.x) ** 2 + (y - s.y) ** 2 \u003c reach * reach) threats.push({ x, y, i });\n        }\n      }\n\n      // 弹性距离：敌装填我就绪则压上，我装填敌就绪则拉开，多方混战保持外圈。\n      const duel = enemies.length === 1;\n      const crowded = contacts.filter((c) => c.d \u003c 400 && c.visible).length > 1;\n      const opening = e.cooldown - s.cooldown;\n      const range = duel\n        ? opening > 16 && d \u003c 260\n          ? 80\n          : s.cooldown > 20 && e.cooldown \u003c= 6\n            ? 265\n            : 200\n        : crowded\n          ? 320\n          : 255;\n      const approach = Math.max(-1, Math.min(1, (d - range) / 60));\n      if (this.random() \u003c 0.06) this.side *= -1;\n      const desired = routing\n        ? Math.atan2(gy - s.y, gx - s.x)\n        : bearing + Math.atan2(this.side * 0.72, approach);\n\n      // 候选移动评分：对齐期望方向 + 威胁场 + 掩体余量 + 圈约束 + 角落惩罚。\n      const stride = (speed * period) / hz;\n      let dx = 0,\n        dy = 0,\n        best = -Infinity;\n      for (let k = -1; k \u003c 36; k++) {\n        const a = desired + ((k >= 24 ? (k - 24) * 2 : k) * Math.PI) / 12,\n          f = k \u003c 0 ? 0 : k \u003c 24 ? 1 : 0.5;\n        const ux = Math.cos(a) * f,\n          uy = Math.sin(a) * f;\n        const x = s.x + ux * stride,\n          y = s.y + uy * stride;\n        if (blocked(x, y)) continue;\n        let score = 15 * Math.cos(a - desired) * f + (2.5 * (s.vx * ux + s.vy * uy)) / speed;\n        let danger = 0;\n        for (const q of threats) {\n          const t = q.i / hz;\n          let px = s.x + ux * speed * t,\n            py = s.y + uy * speed * t;\n          if (q.i > period && blocked(px, py)) {\n            if (blocked(px, y)) px = x;\n            if (blocked(px, py)) py = y;\n          }\n          const gap = dist(q.x - px, q.y - py) - hit;\n          const risk = gap \u003c 3 ? 900 + Math.max(0, -gap) * 6 : Math.max(0, 14 - gap) * 4;\n          danger = Math.max(danger, risk / (1 + 5 * t));\n        }\n        score -= danger;\n        if (blocked(x + ux * stride, y + uy * stride)) score -= routing ? 3 : 13;\n        if (blocked(x, y, radius + 22)) score -= routing ? 1 : duel ? 9 : 6;\n        if (blocked(x, y, radius + 10)) score -= routing ? 1 : duel ? 12 : 8;\n        if (zone.active) score -= Math.max(0, dist(x - zone.x, y - zone.y) - zone.radius + 20) * 3;\n        for (const c of contacts) {\n          if (c.d > 450) continue;\n          const gap = dist(c.e.x - x, c.e.y - y);\n          if (gap \u003c 2 * radius) score -= 70;\n          if (c.visible) {\n            const future = dist(c.e.x + 0.3 * c.e.vx - x, c.e.y + 0.3 * c.e.vy - y);\n            if (duel) score -= Math.max(0, 150 - future) * 0.6;\n            const safe = duel ? (c.e.cooldown > 18 ? 80 : 170) : 210;\n            score -= Math.max(0, safe - gap) * (escape ? 0.3 : 1.1);\n            if (c.e.id !== e.id) score -= Math.max(0, 380 - gap) * (escape ? 0.2 : 0.95);\n            // 敌炮就绪且近距时，别站在其炮口射线上。\n            if (duel && gap \u003c 230 && c.e.cooldown \u003c= period) {\n              const ex = x - c.e.x,\n                ey = y - c.e.y,\n                co = Math.cos(c.e.angle),\n                si = Math.sin(c.e.angle);\n              if (ex * co + ey * si > 0) score -= Math.max(0, 55 - Math.abs(ey * co - ex * si)) * 0.6;\n            }\n          }\n        }\n        // 至少保留一条退路，避免退进角落被动挨打。\n        const edgeX = Math.min(x, r.width - x) - radius,\n          edgeY = Math.min(y, r.height - y) - radius;\n        const exit = Math.max(edgeX, edgeY);\n        score -= Math.max(0, 100 - exit) * 2.5;\n        score -= Math.max(0, 30 - Math.min(edgeX, edgeY)) * 0.7;\n        if (!f && exit \u003c 110) score -= 11;\n        if (score > best) {\n          best = score;\n          dx = ux;\n          dy = uy;\n        }\n      }\n\n      // 迭代解截击时间，再沿目标速度逐步追踪，撞墙即停，避免瞄进掩体。\n      let time = Math.min(0.7, d / shotSpeed);\n      for (let i = 0; i \u003c 3; i++) {\n        const px = e.x + e.vx * time,\n          py = e.y + e.vy * time;\n        time = Math.min(0.7, dist(px - s.x, py - s.y) / shotSpeed);\n      }\n      let tx = e.x,\n        ty = e.y;\n      const steps = Math.max(1, Math.ceil(time * 20));\n      for (let i = 0; i \u003c steps; i++) {\n        const x = tx + (e.vx * time) / steps,\n          y = ty + (e.vy * time) / steps;\n        if (!blocked(x, ty)) tx = x;\n        if (!blocked(tx, y)) ty = y;\n      }\n      const lead = d \u003c 170 ? 0.94 : 0.86;\n      const ax = e.x + (tx - e.x) * lead,\n        ay = e.y + (ty - e.y) * lead;\n      const aim = clear(s.x, s.y, ax, ay, shotRadius) ? Math.atan2(ay - s.y, ax - s.x) : bearing;\n      const tolerance = r.turn / hz + Math.min(0.2, (hit * 0.7) / Math.max(1, d));\n      const fire = (visible || (d \u003c 90 && tick % 30 === 0)) && Math.abs(diff(aim, s.angle)) \u003c tolerance;\n      return { dx, dy, aim, fire };\n    }\n  },\n);"]]) {
+      for (const [name, source] of [["gpt-6-3-astra-high.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class AstraHigh extends TankAgent {\n    static meta = {\n      id: \"gpt-6-3-astra-high\",\n      name: \"GPT-6-3-Astra-High\",\n      color: \"#c4fa68\",\n      style: \"预判反击\",\n      version: \"1.1\",\n    };\n    side = this.random() \u003c 0.5 ? -1 : 1;\n    focus = \"\";\n    /** @type {{x:number,y:number}[]} */\n    corners = [];\n    /** @type {number[][]} */\n    paths = [];\n\n    /** @param {Observation} view */\n    decide({ self: s, enemies, bullets, zone, walls, rules: r }) {\n      const { speed, shotSpeed, hz, radius, shotRadius } = r;\n      const hit = radius + shotRadius;\n      const period = hz / r.decisionHz;\n      const distance = (x = 0, y = 0) => Math.sqrt(x * x + y * y);\n      const diff = (a = 0, b = 0) => Math.atan2(Math.sin(a - b), Math.cos(a - b));\n      const blocked = (x = 0, y = 0, pad = radius) => {\n        if (x \u003c pad || x > r.width - pad || y \u003c pad || y > r.height - pad) return true;\n        for (const w of walls)\n          if (x > w[0] - pad && x \u003c w[0] + w[2] + pad && y > w[1] - pad && y \u003c w[1] + w[3] + pad)\n            return true;\n        return false;\n      };\n      // Intersect a swept segment with each expanded wall.\n      const clear = (x = 0, y = 0, u = 0, v = 0, pad = radius) => {\n        const ix = 1 / (u - x || 1e-9),\n          iy = 1 / (v - y || 1e-9);\n        for (const w of walls) {\n          const a = (w[0] - pad - x) * ix,\n            b = (w[0] + w[2] + pad - x) * ix;\n          const c = (w[1] - pad - y) * iy,\n            d = (w[1] + w[3] + pad - y) * iy;\n          if (Math.max(0, Math.min(a, b), Math.min(c, d)) \u003c= Math.min(1, Math.max(a, b), Math.max(c, d)))\n            return false;\n        }\n        return true;\n      };\n\n      // Prefer an open firing lane, a quick finish and continuity while turning.\n      const contacts = enemies.map((e) => {\n        const d = distance(e.x - s.x, e.y - s.y);\n        const visible = clear(s.x, s.y, e.x, e.y, shotRadius);\n        const bearing = Math.atan2(e.y - s.y, e.x - s.x);\n        const turn = Math.abs(diff(s.angle, bearing));\n        const cost =\n          d +\n          (visible ? 0 : 350) +\n          e.hp * 0.9 +\n          (e.hp \u003c= r.damage ? -60 : 0) +\n          35 * turn -\n          (this.focus === e.id ? 45 : 0);\n        return { e, d, visible, bearing, cost };\n      });\n      const target = contacts.reduce((a, b) => (a.cost \u003c= b.cost ? a : b));\n      const { e, d, visible, bearing } = target;\n      this.focus = e.id;\n      const zoneDistance = distance(s.x - zone.x, s.y - zone.y);\n      const escape = zone.active && zoneDistance > zone.radius - 78;\n      let gx = escape ? zone.x : e.x,\n        gy = escape ? zone.y : e.y;\n      if (escape && blocked(gx, gy)) gy -= radius * 2;\n      const routing = escape || !visible;\n      // Cache all-pairs distances between walkable corners. Only the two endpoints change.\n      if (routing && !clear(s.x, s.y, gx, gy)) {\n        const pts = this.corners;\n        if (!pts.length) {\n          const p = radius + 5;\n          for (const [x, y, w, h] of walls)\n            for (const u of [x - p, x + w + p])\n              for (const v of [y - p, y + h + p]) {\n                if (!blocked(u, v)) pts.push({ x: u, y: v });\n              }\n          const paths = (this.paths = pts.map((a) =>\n            pts.map((b) => (clear(a.x, a.y, b.x, b.y) ? distance(a.x - b.x, a.y - b.y) : Infinity)),\n          ));\n          for (let k = 0; k \u003c paths.length; k++) {\n            const row = paths[k];\n            for (const from of paths)\n              for (let j = 0; j \u003c pts.length; j++) from[j] = Math.min(from[j], from[k] + row[j]);\n          }\n        }\n        const ends = pts.map((p) => (clear(p.x, p.y, gx, gy) ? distance(p.x - gx, p.y - gy) : Infinity));\n        let best = Infinity;\n        pts.forEach((a, i) => {\n          const start = distance(a.x - s.x, a.y - s.y);\n          if (start \u003c 3 || !clear(s.x, s.y, a.x, a.y)) return;\n          for (let j = 0; j \u003c pts.length; j++) {\n            const cost = start + this.paths[i][j] + ends[j];\n            if (cost \u003c best) {\n              best = cost;\n              gx = a.x;\n              gy = a.y;\n            }\n          }\n        });\n      }\n\n      // Predict live shells at the same frame rate as the match, including ricochets.\n      const horizon = period * 5;\n      const threats = [];\n      for (const bullet of bullets) {\n        if (\n          bullet.owner === s.id ||\n          distance(s.x - bullet.x, s.y - bullet.y) > ((speed + shotSpeed) * horizon) / hz + hit + 15\n        )\n          continue;\n        let { x, y, bounces } = bullet,\n          vx = bullet.vx / hz,\n          vy = bullet.vy / hz;\n        for (let i = 1; i \u003c= horizon && bullet.age + i \u003c= r.shotLife; i++) {\n          if (blocked(x + vx, y + vy, shotRadius)) {\n            if (bounces++ >= r.bounces) break;\n            const h = blocked(x + vx, y, shotRadius),\n              v = blocked(x, y + vy, shotRadius);\n            if (h || !v) vx = -vx;\n            if (v || !h) vy = -vy;\n          } else {\n            x += vx;\n            y += vy;\n          }\n          const reach = (speed * i) / hz + hit + 18;\n          if ((x - s.x) ** 2 + (y - s.y) ** 2 \u003c reach * reach) threats.push({ x, y, i });\n        }\n      }\n\n      // Press during an enemy reload. Otherwise leave enough distance to sidestep.\n      const opening = e.cooldown - s.cooldown;\n      const duel = enemies.length === 1;\n      const crowded = contacts.filter((c) => c.d \u003c 385 && c.visible).length > 1;\n      const range = duel ? (opening > 19 && d \u003c 255 ? 75 : 199) : crowded ? 330 : 258;\n      const approach = Math.max(-1, Math.min(1, (d - range) / 55));\n      if (this.random() \u003c 0.065) this.side *= -1;\n      const goal = routing\n        ? Math.atan2(gy - s.y, gx - s.x)\n        : bearing + Math.atan2(this.side * 0.69, approach);\n      const stride = (speed * period) / hz;\n      let dx = 0,\n        dy = 0,\n        best = -Infinity;\n      // Re-plan every decision. Check full and partial moves against the predicted shell paths.\n      for (let k = -1; k \u003c 36; k++) {\n        const a = goal + ((k >= 24 ? (k - 24) * 2 : k) * Math.PI) / 12,\n          f = k \u003c 0 ? 0 : k \u003c 24 ? 1 : 0.5;\n        const ux = Math.cos(a) * f,\n          uy = Math.sin(a) * f;\n        const x = s.x + ux * stride,\n          y = s.y + uy * stride;\n        if (blocked(x, y)) continue;\n        let score = 16 * Math.cos(a - goal) * f + (3 * (s.vx * ux + s.vy * uy)) / speed;\n        let danger = 0;\n        for (const q of threats) {\n          const t = q.i / hz;\n          let px = s.x + ux * speed * t,\n            py = s.y + uy * speed * t;\n          if (q.i > period && blocked(px, py)) {\n            if (blocked(px, y)) px = x;\n            if (blocked(px, py)) py = y;\n          }\n          const gap = distance(q.x - px, q.y - py) - hit;\n          const risk = gap \u003c 2 ? 1000 + Math.max(0, -gap) * 6 : Math.max(0, 13 - gap) * 4;\n          danger = Math.max(danger, risk / (1 + 6 * t));\n        }\n        score -= danger;\n        // Leave clearance to finish a dodge, but permit tight turns around cover.\n        if (blocked(x + ux * stride, y + uy * stride)) score -= routing ? 3 : 14;\n        if (blocked(x, y, radius + 24)) score -= routing ? 1 : duel ? 10 : 6;\n        if (blocked(x, y, radius + 10)) score -= routing ? 1 : duel ? 13 : 8;\n        if (zone.active) score -= Math.max(0, distance(x - zone.x, y - zone.y) - zone.radius + 18) * 3;\n        for (const c of contacts) {\n          if (c.d > 440) continue;\n          const gap = distance(c.e.x - x, c.e.y - y);\n          if (gap \u003c 2 * radius) score -= 80;\n          if (c.visible) {\n            // Avoid being pinned at a wall by a rapidly closing opponent.\n            const futureGap = distance(c.e.x + 0.3 * c.e.vx - x, c.e.y + 0.3 * c.e.vy - y);\n            if (duel) score -= Math.max(0, 155 - futureGap) * 0.64;\n            const safe = duel ? (c.e.cooldown > 20 ? 75 : 175) : 215;\n            score -= Math.max(0, safe - gap) * (escape ? 0.25 : 1.1);\n            if (c.e.id !== e.id) score -= Math.max(0, 390 - gap) * (escape ? 0.18 : 1.05);\n            if (duel && gap \u003c 235 && c.e.cooldown \u003c= period) {\n              const ex = x - c.e.x,\n                ey = y - c.e.y,\n                co = Math.cos(c.e.angle),\n                si = Math.sin(c.e.angle);\n              const perp = Math.abs(ey * co - ex * si);\n              if (ex * co + ey * si > 0) score -= Math.max(0, 55 - perp) * 0.61;\n            }\n          }\n        }\n        // Distance alone rewards retreating all the way into a corner. Keep a lane\n        // open on at least one side, even if we must pass slightly closer to an enemy.\n        const edgeX = Math.min(x, r.width - x) - radius;\n        const edgeY = Math.min(y, r.height - y) - radius;\n        const exitRoom = Math.max(edgeX, edgeY);\n        score -= Math.max(0, 96 - exitRoom) * 2.7;\n        score -= Math.max(0, 33 - Math.min(edgeX, edgeY)) * 0.75;\n        if (!f && exitRoom \u003c 115) score -= 12;\n        if (score > best) {\n          best = score;\n          dx = ux;\n          dy = uy;\n        }\n      }\n\n      // Solve the intercept time, tracing the target up to the first wall.\n      const rx = e.x - s.x,\n        ry = e.y - s.y;\n      const dot = rx * e.vx + ry * e.vy,\n        den = shotSpeed ** 2 - e.vx ** 2 - e.vy ** 2;\n      const time = Math.min(0.68, (dot + Math.sqrt(dot * dot + den * d * d)) / den);\n      let tx = e.x,\n        ty = e.y;\n      const steps = Math.ceil(time * 20);\n      for (let i = 0; i \u003c steps; i++) {\n        const x = tx + (e.vx * time) / steps,\n          y = ty + (e.vy * time) / steps;\n        if (!blocked(x, ty)) tx = x;\n        if (!blocked(tx, y)) ty = y;\n      }\n      const lead = d \u003c 170 ? 0.93 : 0.85;\n      const ax = e.x + (tx - e.x) * lead,\n        ay = e.y + (ty - e.y) * lead;\n      const aim = clear(s.x, s.y, ax, ay, shotRadius) ? Math.atan2(ay - s.y, ax - s.x) : bearing;\n      const tolerance = r.turn / hz + Math.min(0.21, (hit * 0.65) / d);\n      const fire = visible && Math.abs(diff(aim, s.angle)) \u003c tolerance;\n      return { dx, dy, aim, fire };\n    }\n  },\n);\n"],["viper.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Viper extends TankAgent {\n    static meta = { id: \"viper\", name: \"Viper\", color: \"#39f6ba\", style: \"灵活游击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 190,\n        strafe: 0.78,\n        lead: 0.75,\n        dodge: 0.38,\n      });\n    }\n  },\n);\n"],["blaze.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Blaze extends TankAgent {\n    static meta = { id: \"blaze\", name: \"Blaze\", color: \"#ff6861\", style: \"近身突击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 65,\n        strafe: 0.22,\n        lead: 0.55,\n        dodge: 0.14,\n      });\n    }\n  },\n);\n"],["ghost.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Ghost extends TankAgent {\n    static meta = { id: \"ghost\", name: \"Ghost\", color: \"#bc91ff\", style: \"远程狙击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 390,\n        strafe: 0.26,\n        lead: 1,\n        dodge: 0.29,\n      });\n    }\n  },\n);\n"],["atlas.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Atlas extends TankAgent {\n    static meta = { id: \"atlas\", name: \"Atlas\", color: \"#ff994d\", style: \"稳守反击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 262,\n        strafe: 0.14,\n        lead: 0.85,\n        dodge: 0.4,\n      });\n    }\n  },\n);\n"],["echo.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Echo extends TankAgent {\n    static meta = { id: \"echo\", name: \"Echo\", color: \"#39e5ff\", style: \"预判追击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 148,\n        strafe: 0.38,\n        lead: 1,\n        dodge: 0.24,\n      });\n    }\n  },\n);\n"],["flash.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Flash extends TankAgent {\n    static meta = { id: \"flash\", name: \"Flash\", color: \"#ffda4d\", style: \"高速绕袭\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 120,\n        strafe: 1,\n        lead: 0.5,\n        dodge: 0.34,\n      });\n    }\n  },\n);\n"],["frost.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Frost extends TankAgent {\n    static meta = { id: \"frost\", name: \"Frost\", color: \"#609dff\", style: \"极限闪避\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 228,\n        strafe: 0.58,\n        lead: 0.6,\n        dodge: 0.56,\n      });\n    }\n  },\n);\n"],["nova.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Nova extends TankAgent {\n    static meta = { id: \"nova\", name: \"Nova\", color: \"#ff7ac2\", style: \"残血收割\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view, 4);\n      return this.tactics.engage(view, target, {\n        range: 176,\n        strafe: 0.45,\n        lead: 0.8,\n        dodge: 0.27,\n      });\n    }\n  },\n);\n"],["qwen4-max.js","/// \u003creference path=\"../agent.d.ts\" />\n// Qwen4-Max · 弹性猎杀：按装填差自适应交战距离，威胁场评分移动，迭代截击瞄准。\nregisterAgent(\n  class Qwen4Max extends TankAgent {\n    static meta = {\n      id: \"qwen4-max\",\n      name: \"Qwen4-Max\",\n      color: \"#a78bfa\",\n      style: \"弹性猎杀\",\n      version: \"1.1\",\n    };\n    side = this.random() \u003c 0.5 ? -1 : 1;\n    focus = \"\";\n    /** @type {{x:number,y:number}[]|null} */\n    nodes = null;\n    /** @type {number[][]} */\n    links = [];\n\n    /** @param {Observation} view */\n    decide({ self: s, enemies, bullets, walls, zone, rules: r, tick }) {\n      const { speed, shotSpeed, hz, radius, shotRadius } = r;\n      const hit = radius + shotRadius;\n      const period = hz / r.decisionHz;\n      const dist = (x = 0, y = 0) => Math.sqrt(x * x + y * y);\n      const diff = (a = 0, b = 0) => Math.atan2(Math.sin(a - b), Math.cos(a - b));\n      const blocked = (x = 0, y = 0, pad = radius) => {\n        if (x \u003c pad || x > r.width - pad || y \u003c pad || y > r.height - pad) return true;\n        for (const w of walls)\n          if (x > w[0] - pad && x \u003c w[0] + w[2] + pad && y > w[1] - pad && y \u003c w[1] + w[3] + pad)\n            return true;\n        return false;\n      };\n      // 线段与膨胀墙求交（slab 法），pad 为安全余量。\n      const clear = (x = 0, y = 0, u = 0, v = 0, pad = radius) => {\n        const ix = 1 / (u - x || 1e-9),\n          iy = 1 / (v - y || 1e-9);\n        for (const w of walls) {\n          const a = (w[0] - pad - x) * ix,\n            b = (w[0] + w[2] + pad - x) * ix,\n            c = (w[1] - pad - y) * iy,\n            d = (w[1] + w[3] + pad - y) * iy;\n          if (Math.max(0, Math.min(a, b), Math.min(c, d)) \u003c= Math.min(1, Math.max(a, b), Math.max(c, d)))\n            return false;\n        }\n        return true;\n      };\n\n      // 选敌：射线通畅优先，兼顾残血收割、炮塔转向成本与目标连续性。\n      const contacts = enemies.map((e) => {\n        const d = dist(e.x - s.x, e.y - s.y);\n        const visible = clear(s.x, s.y, e.x, e.y, shotRadius);\n        const bearing = Math.atan2(e.y - s.y, e.x - s.x);\n        const turn = Math.abs(diff(s.angle, bearing));\n        const cost =\n          d +\n          (visible ? 0 : 340) +\n          e.hp * 0.8 -\n          (e.hp \u003c= r.damage ? 70 : 0) +\n          30 * turn -\n          (this.focus === e.id ? 42 : 0);\n        return { e, d, visible, bearing, cost };\n      });\n      const target = contacts.reduce((a, b) => (a.cost \u003c= b.cost ? a : b));\n      const { e, d, visible, bearing } = target;\n      this.focus = e.id;\n\n      // 收圈优先：靠近圈边即向圈内安全点转移。\n      const zoneGap = dist(s.x - zone.x, s.y - zone.y);\n      const escape = zone.active && zoneGap > zone.radius - 108;\n      let gx = e.x,\n        gy = e.y;\n      if (escape) {\n        gx = zone.x;\n        gy = zone.y;\n        if (blocked(gx, gy)) {\n          outer: for (const ring of [40, 80, 120])\n            for (let k = 0; k \u003c 8; k++) {\n              const a = (k * Math.PI) / 4;\n              const x = zone.x + Math.cos(a) * ring,\n                y = zone.y + Math.sin(a) * ring;\n              if (!blocked(x, y)) {\n                gx = x;\n                gy = y;\n                break outer;\n              }\n            }\n        }\n      }\n      const routing = escape || !visible;\n      // 墙后寻路：缓存角点图，每次决策跑一遍 Dijkstra 取首跳。\n      if (routing && !clear(s.x, s.y, gx, gy)) {\n        if (!this.nodes) {\n          const p = radius + 6;\n          const pts = [];\n          for (const [x, y, w, h] of walls)\n            for (const u of [x - p, x + w + p])\n              for (const v of [y - p, y + h + p]) if (!blocked(u, v)) pts.push({ x: u, y: v });\n          this.nodes = pts;\n          this.links = pts.map((a) =>\n            pts.map((b) => (a !== b && clear(a.x, a.y, b.x, b.y) ? dist(a.x - b.x, a.y - b.y) : Infinity)),\n          );\n        }\n        const pts = this.nodes,\n          n = pts.length;\n        const g = new Array(n).fill(Infinity),\n          first = new Array(n).fill(-1),\n          done = new Array(n).fill(false);\n        for (let i = 0; i \u003c n; i++)\n          if (clear(s.x, s.y, pts[i].x, pts[i].y)) {\n            g[i] = dist(pts[i].x - s.x, pts[i].y - s.y);\n            first[i] = i;\n          }\n        let best = Infinity,\n          hop = -1;\n        for (let iter = 0; iter \u003c n; iter++) {\n          let u = -1,\n            low = Infinity;\n          for (let i = 0; i \u003c n; i++) if (!done[i] && g[i] \u003c low) ((low = g[i]), (u = i));\n          if (u \u003c 0) break;\n          done[u] = true;\n          if (clear(pts[u].x, pts[u].y, gx, gy)) {\n            const total = g[u] + dist(pts[u].x - gx, pts[u].y - gy);\n            if (total \u003c best) {\n              best = total;\n              hop = first[u];\n            }\n          }\n          for (let v = 0; v \u003c n; v++) {\n            const w = this.links[u][v];\n            if (w \u003c Infinity && g[u] + w \u003c g[v]) {\n              g[v] = g[u] + w;\n              first[v] = first[u];\n            }\n          }\n        }\n        if (hop >= 0) {\n          gx = pts[hop].x;\n          gy = pts[hop].y;\n        }\n      }\n\n      // 逐帧推演敌方炮弹（含一次反弹），收集半秒内可能触及自身的威胁点。\n      const horizon = period * 6;\n      const threats = [];\n      for (const b of bullets) {\n        if (\n          b.owner === s.id ||\n          dist(s.x - b.x, s.y - b.y) > ((speed + shotSpeed) * horizon) / hz + hit + 16\n        )\n          continue;\n        let { x, y, bounces } = b,\n          vx = b.vx / hz,\n          vy = b.vy / hz;\n        for (let i = 1; i \u003c= horizon && b.age + i \u003c= r.shotLife; i++) {\n          if (blocked(x + vx, y + vy, shotRadius)) {\n            if (bounces++ >= r.bounces) break;\n            const h = blocked(x + vx, y, shotRadius),\n              v = blocked(x, y + vy, shotRadius);\n            if (h || !v) vx = -vx;\n            if (v || !h) vy = -vy;\n          } else {\n            x += vx;\n            y += vy;\n          }\n          const reach = (speed * i) / hz + hit + 16;\n          if ((x - s.x) ** 2 + (y - s.y) ** 2 \u003c reach * reach) threats.push({ x, y, i });\n        }\n      }\n\n      // 弹性距离：敌装填我就绪则压上，我装填敌就绪则拉开，多方混战保持外圈。\n      const duel = enemies.length === 1;\n      const crowded = contacts.filter((c) => c.d \u003c 400 && c.visible).length > 1;\n      const opening = e.cooldown - s.cooldown;\n      const range = duel\n        ? opening > 16 && d \u003c 260\n          ? 80\n          : s.cooldown > 20 && e.cooldown \u003c= 6\n            ? 265\n            : 200\n        : crowded\n          ? 320\n          : 255;\n      const approach = Math.max(-1, Math.min(1, (d - range) / 60));\n      if (this.random() \u003c 0.06) this.side *= -1;\n      const desired = routing\n        ? Math.atan2(gy - s.y, gx - s.x)\n        : bearing + Math.atan2(this.side * 0.72, approach);\n\n      // 候选移动评分：对齐期望方向 + 威胁场 + 掩体余量 + 圈约束 + 角落惩罚。\n      const stride = (speed * period) / hz;\n      let dx = 0,\n        dy = 0,\n        best = -Infinity;\n      for (let k = -1; k \u003c 36; k++) {\n        const a = desired + ((k >= 24 ? (k - 24) * 2 : k) * Math.PI) / 12,\n          f = k \u003c 0 ? 0 : k \u003c 24 ? 1 : 0.5;\n        const ux = Math.cos(a) * f,\n          uy = Math.sin(a) * f;\n        const x = s.x + ux * stride,\n          y = s.y + uy * stride;\n        if (blocked(x, y)) continue;\n        let score = 15 * Math.cos(a - desired) * f + (2.5 * (s.vx * ux + s.vy * uy)) / speed;\n        let danger = 0;\n        for (const q of threats) {\n          const t = q.i / hz;\n          let px = s.x + ux * speed * t,\n            py = s.y + uy * speed * t;\n          if (q.i > period && blocked(px, py)) {\n            if (blocked(px, y)) px = x;\n            if (blocked(px, py)) py = y;\n          }\n          const gap = dist(q.x - px, q.y - py) - hit;\n          const risk = gap \u003c 3 ? 900 + Math.max(0, -gap) * 6 : Math.max(0, 14 - gap) * 4;\n          danger = Math.max(danger, risk / (1 + 5 * t));\n        }\n        score -= danger;\n        if (blocked(x + ux * stride, y + uy * stride)) score -= routing ? 3 : 13;\n        if (blocked(x, y, radius + 22)) score -= routing ? 1 : duel ? 9 : 6;\n        if (blocked(x, y, radius + 10)) score -= routing ? 1 : duel ? 12 : 8;\n        if (zone.active) score -= Math.max(0, dist(x - zone.x, y - zone.y) - zone.radius + 20) * 3;\n        for (const c of contacts) {\n          if (c.d > 450) continue;\n          const gap = dist(c.e.x - x, c.e.y - y);\n          if (gap \u003c 2 * radius) score -= 70;\n          if (c.visible) {\n            const future = dist(c.e.x + 0.3 * c.e.vx - x, c.e.y + 0.3 * c.e.vy - y);\n            if (duel) score -= Math.max(0, 150 - future) * 0.6;\n            const safe = duel ? (c.e.cooldown > 18 ? 80 : 170) : 210;\n            score -= Math.max(0, safe - gap) * (escape ? 0.3 : 1.1);\n            if (c.e.id !== e.id) score -= Math.max(0, 380 - gap) * (escape ? 0.2 : 0.95);\n            // 敌炮就绪且近距时，别站在其炮口射线上。\n            if (duel && gap \u003c 230 && c.e.cooldown \u003c= period) {\n              const ex = x - c.e.x,\n                ey = y - c.e.y,\n                co = Math.cos(c.e.angle),\n                si = Math.sin(c.e.angle);\n              if (ex * co + ey * si > 0) score -= Math.max(0, 55 - Math.abs(ey * co - ex * si)) * 0.6;\n            }\n          }\n        }\n        // 至少保留一条退路，避免退进角落被动挨打。\n        const edgeX = Math.min(x, r.width - x) - radius,\n          edgeY = Math.min(y, r.height - y) - radius;\n        const exit = Math.max(edgeX, edgeY);\n        score -= Math.max(0, 100 - exit) * 2.5;\n        score -= Math.max(0, 30 - Math.min(edgeX, edgeY)) * 0.7;\n        if (!f && exit \u003c 110) score -= 11;\n        if (score > best) {\n          best = score;\n          dx = ux;\n          dy = uy;\n        }\n      }\n\n      // 迭代解截击时间，再沿目标速度逐步追踪，撞墙即停，避免瞄进掩体。\n      let time = Math.min(0.7, d / shotSpeed);\n      for (let i = 0; i \u003c 3; i++) {\n        const px = e.x + e.vx * time,\n          py = e.y + e.vy * time;\n        time = Math.min(0.7, dist(px - s.x, py - s.y) / shotSpeed);\n      }\n      let tx = e.x,\n        ty = e.y;\n      const steps = Math.max(1, Math.ceil(time * 20));\n      for (let i = 0; i \u003c steps; i++) {\n        const x = tx + (e.vx * time) / steps,\n          y = ty + (e.vy * time) / steps;\n        if (!blocked(x, ty)) tx = x;\n        if (!blocked(tx, y)) ty = y;\n      }\n      const lead = d \u003c 170 ? 0.94 : 0.86;\n      const ax = e.x + (tx - e.x) * lead,\n        ay = e.y + (ty - e.y) * lead;\n      const aim = clear(s.x, s.y, ax, ay, shotRadius) ? Math.atan2(ay - s.y, ax - s.x) : bearing;\n      const tolerance = r.turn / hz + Math.min(0.2, (hit * 0.7) / Math.max(1, d));\n      const fire = (visible || (d \u003c 90 && tick % 30 === 0)) && Math.abs(diff(aim, s.angle)) \u003c tolerance;\n      return { dx, dy, aim, fire };\n    }\n  },\n);"],["minimax-m4.js","/// \u003creference path=\"../agent.d.ts\" />\n// minimax-m4 · 掩体暗射：装填时躲进掩体，就绪后探头射击；目标在墙后时借墙面反弹命中。\nregisterAgent(\n  class MinimaxM4 extends TankAgent {\n    static meta = {\n      id: \"minimax-m4\",\n      name: \"minimax-m4\",\n      color: \"#e5e7eb\",\n      style: \"掩体暗射\",\n      version: \"1.1\",\n    };\n    side = this.random() \u003c 0.5 ? -1 : 1;\n    focus = \"\";\n    /** @type {{x:number,y:number}[]|null} */\n    nodes = null;\n    /** @type {number[][]} */\n    links = [];\n\n    /** @param {Observation} view */\n    decide({ self: s, enemies, bullets, walls, zone, rules: r }) {\n      const { speed, shotSpeed, hz, radius, shotRadius } = r;\n      const W = r.width,\n        H = r.height;\n      const hit = radius + shotRadius;\n      const period = hz / r.decisionHz;\n      const dist = (x, y) => Math.sqrt(x * x + y * y);\n      const diff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));\n      const blocked = (x, y, pad = radius) => {\n        if (x \u003c pad || y \u003c pad || x > W - pad || y > H - pad) return true;\n        for (const w of walls)\n          if (x > w[0] - pad && x \u003c w[0] + w[2] + pad && y > w[1] - pad && y \u003c w[1] + w[3] + pad) return true;\n        return false;\n      };\n      // 线段与膨胀墙求交（slab 法）。\n      const clear = (x, y, u, v, pad) => {\n        const ix = 1 / (u - x || 1e-9),\n          iy = 1 / (v - y || 1e-9);\n        for (const w of walls) {\n          const a = (w[0] - pad - x) * ix,\n            b = (w[0] + w[2] + pad - x) * ix,\n            c = (w[1] - pad - y) * iy,\n            d = (w[1] + w[3] + pad - y) * iy;\n          if (Math.max(0, Math.min(a, b), Math.min(c, d)) \u003c= Math.min(1, Math.max(a, b), Math.max(c, d)))\n            return false;\n        }\n        return true;\n      };\n      // 沿目标当前速度外推 t 秒，撞墙即停。\n      const trace = (e, t) => {\n        let x = e.x,\n          y = e.y;\n        const n = Math.max(1, Math.ceil(t * 20));\n        for (let i = 0; i \u003c n; i++) {\n          const nx = x + (e.vx * t) / n,\n            ny = y + (e.vy * t) / n;\n          if (!blocked(nx, y)) x = nx;\n          if (!blocked(x, ny)) y = ny;\n        }\n        return { x, y };\n      };\n\n      // 选敌：优先视线通畅、正在装填（刚开过炮）和残血的目标。\n      const contacts = enemies.map((e) => {\n        const d = dist(e.x - s.x, e.y - s.y);\n        const visible = clear(s.x, s.y, e.x, e.y, shotRadius);\n        const bearing = Math.atan2(e.y - s.y, e.x - s.x);\n        const cost =\n          d +\n          (visible ? 0 : 240) +\n          e.hp * 0.7 -\n          (e.hp \u003c= r.damage ? 80 : 0) +\n          (e.cooldown > 16 ? -40 : 0) +\n          26 * Math.abs(diff(s.angle, bearing)) -\n          (this.focus === e.id ? 40 : 0);\n        return { e, d, visible, bearing, cost };\n      });\n      const target = contacts.reduce((a, b) => (a.cost \u003c= b.cost ? a : b));\n      const { e, d, visible, bearing } = target;\n      this.focus = e.id;\n\n      // 直射：迭代解截击时间。\n      let time = Math.min(0.7, d / shotSpeed),\n        p = e;\n      for (let i = 0; i \u003c 3; i++) {\n        p = trace(e, time);\n        time = Math.min(0.7, dist(p.x - s.x, p.y - s.y) / shotSpeed);\n      }\n      const lead = d \u003c 170 ? 0.94 : 0.86;\n      const ax = e.x + (p.x - e.x) * lead,\n        ay = e.y + (p.y - e.y) * lead;\n      /** @type {{aim:number,span:number,bank:boolean}|null} */\n      let shot = null;\n      if (visible && clear(s.x, s.y, ax, ay, shotRadius))\n        shot = { aim: Math.atan2(ay - s.y, ax - s.x), span: dist(ax - s.x, ay - s.y), bank: false };\n\n      // 反弹射击：把目标镜像到每个墙面（含边界）背面，校验两段路径通畅后取最短者。\n      if (!shot) {\n        const planes = [];\n        for (const [l, t, w, h] of walls) {\n          planes.push([0, l - shotRadius, t - shotRadius, t + h + shotRadius]);\n          planes.push([0, l + w + shotRadius, t - shotRadius, t + h + shotRadius]);\n          planes.push([1, t - shotRadius, l - shotRadius, l + w + shotRadius]);\n          planes.push([1, t + h + shotRadius, l - shotRadius, l + w + shotRadius]);\n        }\n        planes.push([0, shotRadius, 0, H], [0, W - shotRadius, 0, H], [1, shotRadius, 0, W], [1, H - shotRadius, 0, W]);\n        // 引擎在越线前一帧的位置反弹，等效反射面比墙面略靠外半个步长。\n        const half = shotSpeed / hz / 2;\n        let bestSpan = 900;\n        for (const [axis, pos, lo, hi] of planes) {\n          const side = axis ? pos - s.y : pos - s.x;\n          if (!side) continue;\n          const sg = side > 0 ? 1 : -1;\n          const mirror = pos - sg * half;\n          let span = dist(e.x - s.x, e.y - s.y) * 1.3,\n            ok = true,\n            ux = 0,\n            uy = 0;\n          for (let pass = 0; pass \u003c 2 && ok; pass++) {\n            const q = trace(e, Math.min(0.8, span / shotSpeed));\n            ux = axis ? q.x - s.x : 2 * mirror - q.x - s.x;\n            uy = axis ? 2 * mirror - q.y - s.y : q.y - s.y;\n            const k = side / (axis ? uy : ux);\n            if (!(k > 0.05 && k \u003c 0.95)) {\n              ok = false;\n              break;\n            }\n            const bx = s.x + ux * k,\n              by = s.y + uy * k;\n            if ((axis ? bx : by) \u003c lo || (axis ? bx : by) > hi) {\n              ok = false;\n              break;\n            }\n            const len = dist(ux, uy) || 1;\n            const ix = (ux / len) * 3,\n              iy = (uy / len) * 3;\n            const preX = bx - ix,\n              preY = by - iy,\n              postX = bx + (axis ? ix : -ix),\n              postY = by + (axis ? -iy : iy);\n            if (blocked(preX, preY, shotRadius) || blocked(postX, postY, shotRadius)) {\n              ok = false;\n              break;\n            }\n            if (!clear(s.x, s.y, preX, preY, shotRadius) || !clear(postX, postY, q.x, q.y, shotRadius)) {\n              ok = false;\n              break;\n            }\n            span = dist(bx - s.x, by - s.y) + dist(q.x - bx, q.y - by);\n          }\n          if (ok && span \u003c bestSpan) {\n            bestSpan = span;\n            shot = { aim: Math.atan2(uy, ux), span, bank: true };\n          }\n        }\n      }\n\n      // 收圈：靠近圈边即向圈内安全点转移；圈已明显收小时，边打边往圈心靠。\n      const zoneGap = dist(s.x - zone.x, s.y - zone.y);\n      const escape = zone.active && zoneGap > zone.radius - 130;\n      const inward = zone.active && zoneGap > zone.radius * 0.5;\n      let gx = e.x,\n        gy = e.y;\n      if (escape || inward) {\n        gx = zone.x;\n        gy = zone.y;\n        if (blocked(gx, gy)) {\n          outer: for (const ring of [40, 80, 120])\n            for (let k = 0; k \u003c 8; k++) {\n              const a = (k * Math.PI) / 4,\n                x = zone.x + Math.cos(a) * ring,\n                y = zone.y + Math.sin(a) * ring;\n              if (!blocked(x, y)) {\n                gx = x;\n                gy = y;\n                break outer;\n              }\n            }\n        }\n      }\n      const needRoute = escape || (inward && !clear(s.x, s.y, gx, gy)) || (!visible && !shot);\n      // 墙后寻路：缓存角点图，每次决策跑一遍 Dijkstra 取首跳。\n      if (needRoute && !clear(s.x, s.y, gx, gy)) {\n        if (!this.nodes) {\n          const pad = radius + 6,\n            pts = [];\n          for (const [x, y, w, h] of walls)\n            for (const u of [x - pad, x + w + pad])\n              for (const v of [y - pad, y + h + pad]) if (!blocked(u, v)) pts.push({ x: u, y: v });\n          this.nodes = pts;\n          this.links = pts.map((a) =>\n            pts.map((b) => (a !== b && clear(a.x, a.y, b.x, b.y, radius) ? dist(a.x - b.x, a.y - b.y) : Infinity)),\n          );\n        }\n        const pts = this.nodes,\n          n = pts.length;\n        const g = new Array(n).fill(Infinity),\n          first = new Array(n).fill(-1),\n          done = new Array(n).fill(false);\n        for (let i = 0; i \u003c n; i++)\n          if (clear(s.x, s.y, pts[i].x, pts[i].y)) {\n            g[i] = dist(pts[i].x - s.x, pts[i].y - s.y);\n            first[i] = i;\n          }\n        let bestPath = Infinity,\n          hop = -1;\n        for (let iter = 0; iter \u003c n; iter++) {\n          let u = -1,\n            low = Infinity;\n          for (let i = 0; i \u003c n; i++)\n            if (!done[i] && g[i] \u003c low) {\n              low = g[i];\n              u = i;\n            }\n          if (u \u003c 0) break;\n          done[u] = true;\n          if (clear(pts[u].x, pts[u].y, gx, gy)) {\n            const total = g[u] + dist(pts[u].x - gx, pts[u].y - gy);\n            if (total \u003c bestPath) {\n              bestPath = total;\n              hop = first[u];\n            }\n          }\n          for (let v = 0; v \u003c n; v++) {\n            const w = this.links[u][v];\n            if (w \u003c Infinity && g[u] + w \u003c g[v]) {\n              g[v] = g[u] + w;\n              first[v] = first[u];\n            }\n          }\n        }\n        if (hop >= 0) {\n          gx = pts[hop].x;\n          gy = pts[hop].y;\n        }\n      }\n\n      // 逐帧推演敌方炮弹（含一次反弹），收集半秒内可能触及自身的威胁点。\n      const horizon = period * 6;\n      const threats = [];\n      for (const b of bullets) {\n        if (b.owner === s.id || dist(s.x - b.x, s.y - b.y) > ((speed + shotSpeed) * horizon) / hz + hit + 16) continue;\n        let { x, y, bounces } = b,\n          vx = b.vx / hz,\n          vy = b.vy / hz;\n        for (let i = 1; i \u003c= horizon && b.age + i \u003c= r.shotLife; i++) {\n          if (blocked(x + vx, y + vy, shotRadius)) {\n            if (bounces++ >= r.bounces) break;\n            const h = blocked(x + vx, y, shotRadius),\n              v = blocked(x, y + vy, shotRadius);\n            if (h || !v) vx = -vx;\n            if (v || !h) vy = -vy;\n          } else {\n            x += vx;\n            y += vy;\n          }\n          const reach = (speed * i) / hz + hit + 16;\n          if ((x - s.x) ** 2 + (y - s.y) ** 2 \u003c reach * reach) threats.push({ x, y, i });\n        }\n      }\n\n      // 交战距离：敌装填我已就绪则压上，其余时间保持中距离绕行；圈缩小时把距离压进圈内。\n      const duel = enemies.length === 1;\n      const ready = s.cooldown \u003c= period;\n      let range = duel ? (e.cooldown > 20 && ready && d \u003c 280 ? 120 : 215) : 275;\n      if (zone.active) range = Math.min(range, Math.max(70, zone.radius * 0.6));\n      // 收圈期掩体稀缺，降低躲藏权重，避免为了躲而站到圈外。\n      const cover = zone.active ? 0.35 : 1;\n      const approach = Math.max(-1, Math.min(1, (d - range) / 60));\n      if (this.random() \u003c 0.07) this.side *= -1;\n      const desired =\n        escape || inward ? Math.atan2(gy - s.y, gx - s.x) : bearing + Math.atan2(this.side * 0.8, approach);\n\n      // 候选移动评分：避弹 + 暴露度（装填时躲掩体、就绪时探头）+ 绕开敌炮口 + 圈与角落约束。\n      const stride = (speed * period) / hz;\n      let dx = 0,\n        dy = 0,\n        best = -Infinity;\n      for (let k = -1; k \u003c 36; k++) {\n        const a = desired + ((k >= 24 ? (k - 24) * 2 : k) * Math.PI) / 12,\n          f = k \u003c 0 ? 0 : k \u003c 24 ? 1 : 0.5;\n        const ux = Math.cos(a) * f,\n          uy = Math.sin(a) * f;\n        const x = s.x + ux * stride,\n          y = s.y + uy * stride;\n        if (blocked(x, y)) continue;\n        let score = 14 * Math.cos(a - desired) * f + (2.5 * (s.vx * ux + s.vy * uy)) / speed;\n        let danger = 0;\n        for (const q of threats) {\n          const t = q.i / hz;\n          let px = s.x + ux * speed * t,\n            py = s.y + uy * speed * t;\n          if (q.i > period && blocked(px, py)) {\n            if (blocked(px, y)) px = x;\n            if (blocked(px, py)) py = y;\n          }\n          const gap = dist(q.x - px, q.y - py) - hit;\n          const risk = gap \u003c 3 ? 900 + Math.max(0, -gap) * 6 : Math.max(0, 14 - gap) * 4;\n          danger = Math.max(danger, risk / (1 + 5 * t));\n        }\n        score -= danger;\n        if (blocked(x + ux * stride, y + uy * stride)) score -= needRoute ? 3 : 12;\n        if (blocked(x, y, radius + 20)) score -= needRoute ? 1 : 7;\n        if (blocked(x, y, radius + 10)) score -= needRoute ? 1 : 9;\n        if (zone.active) {\n          const gap = dist(x - zone.x, y - zone.y) - zone.radius;\n          score -= Math.max(0, gap + 35) * 4 + Math.max(0, gap + zone.radius * 0.4) * 0.15;\n        }\n        for (const c of contacts) {\n          if (c.d > 520) continue;\n          const gap = dist(c.e.x - x, c.e.y - y);\n          if (gap \u003c 2 * radius) score -= 70;\n          if (!clear(x, y, c.e.x, c.e.y, shotRadius)) continue;\n          const near = Math.max(0.3, Math.min(1.4, 1.5 - gap / 280));\n          if (c.e.cooldown \u003c= 14) {\n            // 敌人就绪：暴露在其视线里最危险，自己装填时更甚；被其炮口正对再扣分。\n            score -= (escape ? 3 : 8 * cover) * near * (ready ? 1 : 1.7);\n            const arc = Math.abs(diff(Math.atan2(y - c.e.y, x - c.e.x), c.e.angle));\n            if (arc \u003c 0.5) score -= 7 * cover * (1 - arc / 0.5) * near;\n          } else {\n            score += 3; // 敌人装填中，露头是机会\n          }\n          if (c.e.id === e.id) score += ready ? 6 : 2;\n        }\n        const edgeX = Math.min(x, W - x) - radius,\n          edgeY = Math.min(y, H - y) - radius,\n          exit = Math.max(edgeX, edgeY);\n        score -= Math.max(0, 100 - exit) * 2.5;\n        score -= Math.max(0, 30 - Math.min(edgeX, edgeY)) * 0.7;\n        if (!f && exit \u003c 110) score -= 11;\n        if (score > best) {\n          best = score;\n          dx = ux;\n          dy = uy;\n        }\n      }\n\n      const aim = shot ? shot.aim : bearing;\n      const span = shot ? shot.span : d;\n      const tol = r.turn / hz + Math.min(shot && shot.bank ? 0.1 : 0.18, (hit * 0.6) / Math.max(40, span));\n      const fire = !!shot && Math.abs(diff(aim, s.angle)) \u003c tol;\n      return { dx, dy, aim, fire };\n    }\n  },\n);"]]) {
         try { loadStrategy(source); }
         catch (e) { loadErrors.push(name + " — " + e.message); }
       }
       if (loadErrors.length) alert(loadErrors.join("\n"));
     </script>
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
+
+
     <script>const screenCanvas = document.querySelector("canvas"),
   ctx = screenCanvas.getContext("2d");
 const terrain = document.createElement("canvas"),
@@ -1463,6 +1506,9 @@ function drawTerrain(map) {
     for (let x = 544; x < 660; x += 12) line(c, x, 11, x + 5, 4, "#77c7c455", 5);
     c.restore();
   }
+  c.save();
+  const zoom = W / current.rules.width;
+  c.scale(zoom, zoom);
   for (const [x, y, w, h] of map.walls) {
     c.shadowColor = "#020611";
     c.shadowBlur = 18;
@@ -1497,6 +1543,7 @@ function drawTerrain(map) {
     }
     c.restore();
   }
+  c.restore();
 }
 function tank(t) {
   const c = ctx,
@@ -1554,12 +1601,12 @@ function label(t, index) {
   c.font = "bold " + (screenCanvas.clientWidth < 525 ? 30 : 21) + 'px "Trebuchet MS",Arial,sans-serif';
   c.textAlign = "center";
   const width = c.measureText(t.name).width + 14;
-  const x = clamp(t.x, width / 2 + 3, W - width / 2 - 3);
+  const x = clamp(t.x, width / 2 + 3, current.rules.width - width / 2 - 3);
   let y = t.y < 78 ? t.y + 65 : t.y - 43;
   for (const p of current.tanks.slice(0, index))
     if (p.hp && Math.abs(x - p.x) < width && Math.abs(y - p.label) < 30)
       y = y < t.y ? t.y + 59 : t.y - 43;
-  if (y > H - 14 || y < 20) y = t.y < 69 ? t.y + 59 : t.y - 43;
+  if (y > current.rules.height - 14 || y < 20) y = t.y < 69 ? t.y + 59 : t.y - 43;
   t.label = y;
   c.lineWidth = 5;
   c.strokeStyle = "#040b14";
@@ -1612,14 +1659,17 @@ function spark(e, col) {
 function paint() {
   const c = ctx;
   c.drawImage(terrain, 0, 0, W, H);
+  c.save();
+  const { width, height } = current.rules;
+  c.scale(W / width, H / height);
   if (current.zone.active) {
     c.save();
     c.beginPath();
-    c.rect(0, 0, W, H);
-    c.arc(600, 390, current.zone.radius, 0, Math.PI * 2, true);
+    c.rect(0, 0, width, height);
+    c.arc(current.zone.x, current.zone.y, current.zone.radius, 0, Math.PI * 2, true);
     c.fillStyle = "#ff3c4929";
     c.fill("evenodd");
-    ring(c, 600, 390, current.zone.radius, "#ff7966", 3);
+    ring(c, current.zone.x, current.zone.y, current.zone.radius, "#ff7966", 3);
     c.restore();
   }
   if (mode === "ready") {
@@ -1634,14 +1684,15 @@ function paint() {
       [157, 0.32],
     ];
     current.tanks.forEach((t, i) => {
-      let [l, d] = rays[i],
+      let [l, d] = rays[i % rays.length],
         a = t.angle + d;
       if (t.x === 540) a = -0.48;
       if (t.x === 1076) a = 2.84;
       t.angle = t.hull = a;
       let n = 46;
       for (; n < l; n += 4)
-        if (blocked(t.x + Math.cos(a) * n, t.y + Math.sin(a) * n, current.map.walls, 10)) break;
+        if (blocked(t.x + Math.cos(a) * n, t.y + Math.sin(a) * n, current.map.walls, 10, current.rules))
+          break;
       if (n > 95 && i !== 3)
         projectile(t.x + Math.cos(a) * (n - 6), t.y + Math.sin(a) * (n - 6), a, t.color, n - 44);
     });
@@ -1666,7 +1717,7 @@ function paint() {
       3,
     );
   }
-  c.globalAlpha = 1;
+  c.restore();
 }
 </script>
     <script>const $ = (id) => document.getElementById(id);
@@ -1736,7 +1787,7 @@ const tag = (id) => '<b style="color:' + who(id).color + '">' + escapeText(who(i
 const clock = (t) =>
   [Math.floor(t / 3600), Math.floor(t / 60) % 60].map((v) => String(v).padStart(2, "0")).join(":");
 const dialog = document.querySelector("dialog");
-let selected = registry.slice(0, 8),
+let selected = registry.slice(),
   mode = "ready",
   current,
   feed = [],
@@ -1752,10 +1803,10 @@ function syncUI() {
     live = current.tanks.filter((t) => t.hp).length;
   $("sideTitle").textContent = ready ? "参战智能体" : finished ? "对局排名" : "存活智能体";
   $("count").innerHTML =
-    "<b>" + (ready ? selected.length : live) + "</b> / " + (ready ? 8 : selected.length);
+    "<b>" + (ready ? selected.length : live) + "</b> / " + (ready ? registry.length : selected.length);
   $("count").hidden = finished;
   $("all").hidden = !ready;
-  $("all").textContent = selected.length === 8 ? "清空" : registry.length > 8 ? "补满" : "全选";
+  $("all").textContent = selected.length === registry.length ? "清空" : "全选";
   $("mapName").textContent = current.map.name;
   $("map").disabled = !ready;
   $("mapLabel").children[2].hidden = !ready;
@@ -1778,7 +1829,6 @@ function syncUI() {
   }[mode];
   $("mainBtn").innerHTML = icon(glyph) + text;
   $("mainBtn").disabled = ready && selected.length < 2;
-  $("roster").className = ready && registry.length > 8 ? "overflow" : "";
   const list = ready
     ? registry
     : finished
@@ -1839,11 +1889,7 @@ $("roster").onclick = (e) => {
   if (!id || mode !== "ready") return;
   const a = who(id);
   if (selected.includes(a)) selected = selected.filter((t) => t !== a);
-  else if (selected.length < 8) selected = registry.filter((t) => selected.includes(t) || t === a);
-  else {
-    $("feed").textContent = "最多 8 个智能体，请先取消一个";
-    return;
-  }
+  else selected = registry.filter((t) => selected.includes(t) || t === a);
   const scroll = $("roster").scrollTop;
   preview();
   $("roster").scrollTop = scroll;
@@ -1851,11 +1897,7 @@ $("roster").onclick = (e) => {
 };
 $("map").onchange = preview;
 $("all").onclick = () => {
-  if (selected.length === 8) selected = [];
-  else {
-    const extra = registry.filter((a) => !selected.includes(a)).slice(0, 8 - selected.length);
-    selected = registry.filter((a) => selected.includes(a) || extra.includes(a));
-  }
+  selected = selected.length === registry.length ? [] : registry.slice();
   preview();
 };
 $("speed").onchange = () => {
@@ -2015,7 +2057,7 @@ $("reset").onclick = () => {
 $("rulesBtn").onclick = () =>
   modal(
     "对战规则",
-    "<p><strong>自由混战</strong>　选择 2 至 8 个智能体。每局随机分配出生点，所有坦克性能相同，自动移动、转炮和开火。最后存活的智能体获胜。</p>" +
+    "<p><strong>自由混战</strong>　至少选择 2 个智能体，可全选所有已加载角色。每局随机分配出生点，所有坦克性能相同，自动移动、转炮和开火。最后存活的智能体获胜。</p>" +
       `<p><strong>统一性能</strong>　所有角色初始生命值 ${rules.hp}，最高移速 ${rules.speed} 单位/秒，炮塔每秒最多旋转 ${Math.round((rules.turn * 180) / Math.PI)}°，每秒决策 ${rules.decisionHz} 次。</p>` +
       `<p><strong>火力</strong>　每 ${rules.reload / rules.hz} 秒可开一炮，弹速 ${rules.shotSpeed} 单位/秒，命中伤害 ${rules.damage}。炮弹最多反弹 ${rules.bounces} 次，不会伤到发射者。</p>` +
       "<p><strong>决胜阶段</strong>　第 35 秒起安全区逐渐缩小，圈外每半秒扣 10 点生命。第 65 秒起全场扣血。如果最后几辆车在同一帧全部出局，依次比较击杀数、有效伤害，仍相同则按开局种子抽签。</p>" +

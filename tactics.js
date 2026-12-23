@@ -21,12 +21,12 @@ function clearPath(a, b, walls, r) {
   });
 }
 // Cache a graph of walkable corners, then search it when a wall blocks the target.
-function navigatorFor(walls) {
+function navigatorFor(walls, bounds) {
   const points = [];
   for (const [x, y, w, h] of walls)
     for (const px of [x - 27, x + w + 27])
       for (const py of [y - 27, y + h + 27])
-        if (!blocked(px, py, walls, R + 1)) points.push({ x: px, y: py });
+        if (!blocked(px, py, walls, R + 1, bounds)) points.push({ x: px, y: py });
   const links = points.map((a) => points.filter((b) => a !== b && clearPath(a, b, walls, R)));
   return (a, b) => {
     if (clearPath(a, b, walls, R)) return b;
@@ -77,7 +77,7 @@ class Tactics {
   }
 
   engage({ self: a, walls, bullets, zone, rules, tick }, b, { range, strafe, lead, dodge }) {
-    this.route ??= navigatorFor(walls);
+    this.route ??= navigatorFor(walls, rules);
     if (this.random() < 0.045) this.side *= -1;
     const d = dist(a, b);
     const travel = Math.min(0.85, d / rules.shotSpeed) * lead;
@@ -90,8 +90,8 @@ class Tactics {
     if ((zone.active && dist(a, zone) > zone.radius - 62) || !visible) {
       const goal =
         zone.active && dist(a, zone) > zone.radius - 62
-          ? blocked(zone.x, zone.y, walls)
-            ? { x: 600, y: 340 }
+          ? blocked(zone.x, zone.y, walls, R, rules)
+            ? { x: zone.x, y: zone.y - 50 }
             : zone
           : b;
       const p = this.route(a, goal),
@@ -103,7 +103,7 @@ class Tactics {
         speed = clamp((d - range) / 50, -1, 1);
       dx = Math.cos(u) * speed - Math.sin(u) * this.side * strafe;
       dy = Math.sin(u) * speed + Math.cos(u) * this.side * strafe;
-      if (blocked(a.x + dx * 24, a.y + dy * 24, walls)) this.side *= -1;
+      if (blocked(a.x + dx * 24, a.y + dy * 24, walls, R, rules)) this.side *= -1;
     }
     let urgency = dodge;
     for (const p of bullets) {

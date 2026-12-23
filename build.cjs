@@ -13,12 +13,12 @@ const files = [...builtins, ...extras];
 const embedded = files.map((name) => [name, read(path.join("agents", name))]);
 const bundle = JSON.stringify(embedded).replaceAll("<", "\\u003c");
 const html = index
+  .replace(/^\s*<script src="agents\/[\w.-]+\.js"><\/script>/gm, "")
   .replace(
     /<link rel="stylesheet" href="style.css"\s*\/?>/,
     () => "<style>" + read("style.css") + "</style>",
   )
   .replace(/<script src="([\w./-]+\.js)"><\/script>/g, (_, file) => {
-    if (file.startsWith("agents/")) return "";
     const extra =
       file === "tactics.js"
         ? `

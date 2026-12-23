@@ -91,8 +91,14 @@ const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function inside(x, y, [l, t, w, h], r = 0) {
   return x > l - r && x < l + w + r && y > t - r && y < t + h + r;
 }
-function blocked(x, y, walls, r = R) {
-  return x < r || y < r || x > W - r || y > H - r || walls.some((w) => inside(x, y, w, r));
+function blocked(x, y, walls, r = R, bounds = rules) {
+  return (
+    x < r ||
+    y < r ||
+    x > bounds.width - r ||
+    y > bounds.height - r ||
+    walls.some((w) => inside(x, y, w, r))
+  );
 }
 function random(seed) {
   return () => {
@@ -148,28 +154,65 @@ function control(input, tank) {
     fire: input?.fire === true,
   };
 }
+// Keep the original spawn pool and shuffle for existing seeds. Add widely spaced
+// cells for larger rosters, expanding the border only when the grid fills up.
+function layoutFor(base, count) {
+  for (let scale = 1; ; scale++) {
+    const offsetX = ((scale - 1) * W) / 2,
+      offsetY = ((scale - 1) * H) / 2;
+    const limits =
+      scale === 1 ? rules : Object.freeze({ ...rules, width: W * scale, height: H * scale });
+    const walls = base.walls.map(([x, y, w, h]) => [x + offsetX, y + offsetY, w, h]);
+    const places = spawns.map(([x, y]) => [
+      x + offsetX,
+      (blocked(x, y, base.walls) ? 310 : y) + offsetY,
+    ]);
+    const layout = { map: { ...base, walls }, limits, places };
+    if (places.length >= count) return layout;
+    const cells = [];
+    const spacing = 3 * R;
+    for (let y = 85; y <= limits.height - 85; y += spacing) {
+      for (let x = 70; x <= limits.width - 70; x += spacing) {
+        if (!blocked(x, y, walls, R + 8, limits)) cells.push({ x, y, gap: Infinity });
+      }
+    }
+    if (cells.length + places.length < count) continue;
+    const update = ([x, y]) => {
+      for (const cell of cells) cell.gap = Math.min(cell.gap, (cell.x - x) ** 2 + (cell.y - y) ** 2);
+    };
+    places.forEach(update);
+    while (places.length < count && cells.length) {
+      const cell = cells.reduce((a, b) => (a.gap >= b.gap ? a : b));
+      if (cell.gap < spacing ** 2) break;
+      places.push([cell.x, cell.y]);
+      update(places.at(-1));
+    }
+    if (places.length >= count) return layout;
+  }
+}
 class Match {
   constructor(players, map = 0, seed = 1, preview = false) {
-    this.map = maps[map];
+    const { map: field, limits, places } = layoutFor(maps[map], players.length);
+    this.map = field;
+    this.rules = limits;
+    this.initialRadius = 730 * (limits.width / W);
     this.seed = seed;
     this.tick = 0;
     this.events = [];
     this.bullets = [];
     this.result = null;
-    this.zone = { x: W / 2, y: H / 2, radius: 730, active: false };
-    const rng = random(seed),
-      places = spawns.slice();
+    this.zone = { x: limits.width / 2, y: limits.height / 2, radius: this.initialRadius, active: false };
+    const rng = random(seed);
     const defaultPreview =
-      preview && players.every((a) => registry.includes(a) && registry.indexOf(a) < 8);
+      preview && players.every((a) => registry.includes(a) && registry.indexOf(a) < places.length);
     if (!preview)
       for (let i = places.length - 1; i > 0; i--) {
         let j = Math.floor(rng() * (i + 1));
         [places[i], places[j]] = [places[j], places[i]];
       }
     this.tanks = players.map((a, i) => {
-      let [x, y] = places[defaultPreview ? registry.indexOf(a) : i];
-      if (blocked(x, y, this.map.walls)) y = 310;
-      const angle = Math.atan2(H / 2 - y, W / 2 - x);
+      const [x, y] = places[defaultPreview ? registry.indexOf(a) : i];
+      const angle = Math.atan2(this.zone.y - y, this.zone.x - x);
       const t = {
         ...a,
         x,
@@ -219,7 +262,7 @@ class Match {
           self: states[i],
           enemies: states.filter((_, j) => j !== i),
         });
-        const input = decide({ ...view, rules });
+        const input = decide({ ...view, rules: this.rules });
         if (typeof input?.then === "function") {
           Promise.resolve(input).catch(() => {});
           throw Error("决策必须同步返回");
@@ -239,7 +282,7 @@ class Match {
       y = t.y;
     t.angle += clamp(angleDiff(c.aim, t.angle), -rules.turn / STEP, rules.turn / STEP);
     const free = (a, b) =>
-      !blocked(a, b, this.map.walls) &&
+      !blocked(a, b, this.map.walls, R, this.rules) &&
       !live.some((o) => o !== t && Math.hypot(a - o.x, b - o.y) < 2 * R);
     if (free(x + c.dx * delta, y)) t.x += c.dx * delta;
     if (free(t.x, y + c.dy * delta)) t.y += c.dy * delta;
@@ -281,7 +324,7 @@ class Match {
   }
   fly(b, live) {
     if (++b.age > rules.shotLife) return false;
-    const hit = (x, y) => blocked(x, y, this.map.walls, rules.shotRadius);
+    const hit = (x, y) => blocked(x, y, this.map.walls, rules.shotRadius, this.rules);
     const x = b.x + b.vx / STEP,
       y = b.y + b.vy / STEP;
     if (hit(x, y)) {
@@ -310,7 +353,7 @@ class Match {
     const s = this.tick / STEP,
       z = this.zone;
     z.active = s >= rules.shrinkAt;
-    z.radius = 730 * clamp((rules.closeAt - s) / (rules.closeAt - rules.shrinkAt), 0, 1);
+    z.radius = this.initialRadius * clamp((rules.closeAt - s) / (rules.closeAt - rules.shrinkAt), 0, 1);
     if (s === rules.shrinkAt) this.emit("zone");
     if (this.tick % (STEP / rules.decisionHz) === 0) this.decide(live);
     for (const t of live) this.move(t, live);
@@ -343,7 +386,7 @@ class Match {
       format: "tank-arena/1",
       seed: this.seed,
       map: this.map,
-      rules,
+      rules: this.rules,
       ticks: this.tick,
       players: this.result.map((t) => ({
         id: t.id,

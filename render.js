@@ -83,6 +83,9 @@ function drawTerrain(map) {
     for (let x = 544; x < 660; x += 12) line(c, x, 11, x + 5, 4, "#77c7c455", 5);
     c.restore();
   }
+  c.save();
+  const zoom = W / current.rules.width;
+  c.scale(zoom, zoom);
   for (const [x, y, w, h] of map.walls) {
     c.shadowColor = "#020611";
     c.shadowBlur = 18;
@@ -117,6 +120,7 @@ function drawTerrain(map) {
     }
     c.restore();
   }
+  c.restore();
 }
 function tank(t) {
   const c = ctx,
@@ -174,12 +178,12 @@ function label(t, index) {
   c.font = "bold " + (screenCanvas.clientWidth < 525 ? 30 : 21) + 'px "Trebuchet MS",Arial,sans-serif';
   c.textAlign = "center";
   const width = c.measureText(t.name).width + 14;
-  const x = clamp(t.x, width / 2 + 3, W - width / 2 - 3);
+  const x = clamp(t.x, width / 2 + 3, current.rules.width - width / 2 - 3);
   let y = t.y < 78 ? t.y + 65 : t.y - 43;
   for (const p of current.tanks.slice(0, index))
     if (p.hp && Math.abs(x - p.x) < width && Math.abs(y - p.label) < 30)
       y = y < t.y ? t.y + 59 : t.y - 43;
-  if (y > H - 14 || y < 20) y = t.y < 69 ? t.y + 59 : t.y - 43;
+  if (y > current.rules.height - 14 || y < 20) y = t.y < 69 ? t.y + 59 : t.y - 43;
   t.label = y;
   c.lineWidth = 5;
   c.strokeStyle = "#040b14";
@@ -232,14 +236,17 @@ function spark(e, col) {
 function paint() {
   const c = ctx;
   c.drawImage(terrain, 0, 0, W, H);
+  c.save();
+  const { width, height } = current.rules;
+  c.scale(W / width, H / height);
   if (current.zone.active) {
     c.save();
     c.beginPath();
-    c.rect(0, 0, W, H);
-    c.arc(600, 390, current.zone.radius, 0, Math.PI * 2, true);
+    c.rect(0, 0, width, height);
+    c.arc(current.zone.x, current.zone.y, current.zone.radius, 0, Math.PI * 2, true);
     c.fillStyle = "#ff3c4929";
     c.fill("evenodd");
-    ring(c, 600, 390, current.zone.radius, "#ff7966", 3);
+    ring(c, current.zone.x, current.zone.y, current.zone.radius, "#ff7966", 3);
     c.restore();
   }
   if (mode === "ready") {
@@ -254,14 +261,15 @@ function paint() {
       [157, 0.32],
     ];
     current.tanks.forEach((t, i) => {
-      let [l, d] = rays[i],
+      let [l, d] = rays[i % rays.length],
         a = t.angle + d;
       if (t.x === 540) a = -0.48;
       if (t.x === 1076) a = 2.84;
       t.angle = t.hull = a;
       let n = 46;
       for (; n < l; n += 4)
-        if (blocked(t.x + Math.cos(a) * n, t.y + Math.sin(a) * n, current.map.walls, 10)) break;
+        if (blocked(t.x + Math.cos(a) * n, t.y + Math.sin(a) * n, current.map.walls, 10, current.rules))
+          break;
       if (n > 95 && i !== 3)
         projectile(t.x + Math.cos(a) * (n - 6), t.y + Math.sin(a) * (n - 6), a, t.color, n - 44);
     });
@@ -286,5 +294,5 @@ function paint() {
       3,
     );
   }
-  c.globalAlpha = 1;
+  c.restore();
 }

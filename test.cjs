@@ -116,7 +116,7 @@ for (const agent of builtins.values()) {
 const durations = [];
 function game(players, map, seed) {
   const m = new Match(players, map, seed);
-  for (const t of m.tanks) assert(!blocked(t.x, t.y, m.map.walls));
+  for (const t of m.tanks) assert(!blocked(t.x, t.y, m.map.walls, m.rules.radius, m.rules));
   for (let i = 0; !m.result && i < 4200; i++) m.step();
   assert(m.result);
   assert.equal(m.result[0].place, 1);
@@ -138,6 +138,29 @@ for (let map = 0; map < 3; map++) {
     assert.deepEqual(Object.keys(data.actions), ["viper"]);
     assert.equal(data.players.length, 8);
     assert.equal(m.events.filter((e) => e.type === "out").length, m.tanks.filter((t) => !t.hp).length);
+  }
+}
+// Larger rosters must work in preview, live play and the final archive.
+for (let map = 0; map < 3; map++) {
+  const players = [...builtins.values()];
+  const match = game(players, map, 4321);
+  assert(match.tanks.every((t) => !t.errors));
+  const archive = match.archive(players.map((p) => p.id));
+  assert.equal(archive.players.length, players.length);
+  assert.equal(Object.keys(archive.actions).length, players.length);
+  for (const size of [9, 16, 32, 250]) {
+    const roster = Array.from({ length: size }, (_, i) => ({ id: "bot" + i, create: () => () => ({}) }));
+    for (const preview of [true, false]) {
+      const m = new Match(roster, map, 123, preview);
+      const { radius, width, height } = m.rules;
+      assert.equal(m.tanks.length, size);
+      assert.equal(m.zone.x, width / 2);
+      assert.equal(m.zone.y, height / 2);
+      for (const [i, t] of m.tanks.entries()) {
+        assert(!blocked(t.x, t.y, m.map.walls, radius, m.rules));
+        for (const u of m.tanks.slice(0, i)) assert(Math.hypot(t.x - u.x, t.y - u.y) >= 2 * radius);
+      }
+    }
   }
 }
 // Regression for the lower-left corner trap in a saved eight-player match.

@@ -337,7 +337,6 @@ aside {
   flex: 1;
   display: grid;
   gap: clamp(6px, 0.9vh, 12px);
-  grid-template-rows: repeat(8, minmax(0, 1fr));
   min-height: 0;
   position: relative;
 }
@@ -545,7 +544,8 @@ th:nth-child(2) {
   margin: 12px 0;
 }
 @media (min-width: 981px) {
-  #roster.overflow {
+  #roster {
+    inset: clamp(54px, 6.9vh, 72px) 14px clamp(88px, 11vh, 118px);
     overflow: auto;
     position: absolute;
     display: flex;
@@ -554,13 +554,10 @@ th:nth-child(2) {
   aside {
     position: relative;
   }
-  #roster.overflow {
-    inset: clamp(54px, 6.9vh, 72px) 14px clamp(88px, 11vh, 118px);
+  #roster .row {
+    flex: 1 0 38px;
   }
-  .overflow .row {
-    flex: 1 0 44px;
-  }
-  aside:has(.overflow) .buttons {
+  aside .buttons {
     margin-top: auto;
   }
 }
@@ -588,8 +585,9 @@ th:nth-child(2) {
     width: 94%;
   }
   #roster {
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 50vh;
+    overflow-y: auto;
   }
   .row {
     min-height: 54px;
