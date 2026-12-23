@@ -170,7 +170,7 @@ decide(view) {
 
 ## 5. 用存档排查问题
 
-结算时勾选自己的角色，点击“保存存档”。直接打开网页时，首次保存按提示选择项目里的 `storage/` 目录并允许写入。也可在项目根目录运行 `node serve.cjs`，打开终端显示的地址，保存时自动写入该目录。服务使用已打包的 `arena.html`。
+在项目根目录运行 `node serve.cjs`，打开终端显示的地址或双击项目内的 `arena.html`。结算时勾选自己的角色，点击“保存存档”。本机服务会直接写入 `/home/plusai/new_workspace/tank/storage`，无需选择目录。
 
 以 Rook 为例，打开保存的 JSON，可以这样定位问题。
 

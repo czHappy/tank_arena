@@ -31,7 +31,7 @@ flowchart LR
 | [agent.js](agent.js) 和 [agent.d.ts](agent.d.ts) | 角色生命周期、类型约定和新旧接口适配 | `TankAgent`、`classToSpec()` |
 | [agents/](agents/) 和 [tactics.js](tactics.js) | 各角色的独立决策与可选公共战术工具 | `decide(view)`、`Tactics` |
 | [render.js](render.js) | 绘制地形、坦克、血条、弹道和粒子 | `drawTerrain()`、`paint()` |
-| [build.cjs](build.cjs) 和 [serve.cjs](serve.cjs) | 打包单文件页面、可选的本机存档服务 | `arena.html`、`POST /storage` |
+| [build.cjs](build.cjs) 和 [serve.cjs](serve.cjs) | 打包单文件页面、本机存档服务 | `arena.html`、`POST /storage` |
 
 ### 三种时间尺度
 
@@ -293,6 +293,6 @@ node test.cjs
 node test.cjs agents/gpt-6-3-astra-high.js
 ```
 
-结算保存时，`Match.archive(ids)` 输出地图、种子、统一规则、全员成绩、全局事件以及勾选角色的动作。网页通过用户授权的目录句柄或本机服务写入 `storage/`。复盘时先按角色 ID 筛选，再用 `tick` 对齐动作、开火、命中和出局事件。
+结算保存时，`Match.archive(ids)` 输出地图、种子、统一规则、全员成绩、全局事件以及勾选角色的动作。网页通过本机服务的 `POST /storage` 接口写入固定目录 `/home/plusai/new_workspace/tank/storage`。双击打开的页面在保存时从同目录的 `.tank-local.js` 读取端口和本次服务的随机密钥。该文件由服务启动时生成，请勿分享或打包。复盘时先按角色 ID 筛选，再用 `tick` 对齐动作、开火、命中和出局事件。
 
 **复现限制。** 存档中的 `players` 按最终名次排序，不能直接当作开局顺序。要重新运行相同策略，还需保留原参赛顺序、引擎和策略代码版本，并让随机行为使用 `this.random()`。仅有种子或部分角色的操作记录，无法保证逐帧复现原局。

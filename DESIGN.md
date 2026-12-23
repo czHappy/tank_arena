@@ -97,8 +97,9 @@ registerAgent(class Rook extends TankAgent {
 
 勾选角色后点击“保存存档”，文件写到项目的 storage/ 目录。文件名形如 tank-123.json，重复保存自动追加 -1、-2 等编号。只有看到“已保存到”才表示成功。重新选角、关闭或刷新页面会丢弃内存中的本局数据。
 
-- 双击 arena.html 时，可用 Chrome 或 Edge 在本次打开后首次保存时选择项目里的 storage 文件夹并允许写入。如果目录不存在，请先新建。取消选择或拒绝授权会保留结算页，允许重试。
-- 在项目目录运行 `node serve.cjs`，打开终端打印的本机地址。此方式直接写入项目 storage/，没有该目录时会自动创建。服务仅监听 127.0.0.1，按 Ctrl+C 停止。修改源码后先运行 `node build.cjs` 更新 arena.html。
+在项目目录运行 `node serve.cjs`，打开终端打印的本机地址，或双击项目内的 arena.html。两种方式都需要本机服务才能保存。服务会自动创建并写入固定目录 `/home/plusai/new_workspace/tank/storage`，无需选择文件夹。服务中断时，保留结算页，重新启动服务后可直接重试。
+
+服务仅监听 127.0.0.1，按 Ctrl+C 停止。修改源码后先运行 `node build.cjs` 更新 arena.html。
 
 | 字段 | 内容 | 用法 |
 | --- | --- | --- |

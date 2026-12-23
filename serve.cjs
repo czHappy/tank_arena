@@ -2,7 +2,10 @@
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const directory = path.join(__dirname, "storage");
+const directory = "/home/plusai/new_workspace/tank/storage";
+// file:// pages have an opaque origin. Require a per-run key available only
+// alongside this local checkout, rather than trusting every "null" origin.
+const fileKey = require("node:crypto").randomBytes(32).toString("hex");
 const port = Number(process.env.PORT || 8765);
 const server = http.createServer(async (req, res) => {
   const host = "127.0.0.1:" + server.address().port;
@@ -14,10 +17,19 @@ const server = http.createServer(async (req, res) => {
     if (req.headers.host !== host) return reply(403, "Forbidden");
     if (req.method === "GET" && ["/", "/arena.html"].includes(req.url)) {
       const html = await fs.readFile(path.join(__dirname, "arena.html"), "utf8");
-      return reply(200, html.replace("<html ", "<html data-local-storage "), "text/html");
+      return reply(200, html, "text/html");
     }
-    if (req.method !== "POST" || req.url !== "/storage") return reply(404, "Not found");
-    if (req.headers.origin !== "http://" + host || req.headers["content-type"] !== "application/json")
+    if (req.url !== "/storage") return reply(404, "Not found");
+    if (req.headers.origin === "null") {
+      res.setHeader("Access-Control-Allow-Origin", "null");
+      if (req.method === "OPTIONS") {
+        res.setHeader("Access-Control-Allow-Methods", "POST");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Tank-Key");
+        return reply(204, "");
+      }
+      if (req.headers["x-tank-key"] !== fileKey) return reply(403, "Forbidden");
+    } else if (req.headers.origin !== "http://" + host) return reply(403, "Forbidden");
+    if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
       return reply(403, "Forbidden");
     const chunks = [];
     let size = 0;
@@ -52,4 +64,16 @@ const server = http.createServer(async (req, res) => {
     reply(500, "无法写入 storage 目录");
   }
 });
-server.listen(port, "127.0.0.1", () => console.log("http://127.0.0.1:" + server.address().port));
+server.listen(port, "127.0.0.1", async () => {
+  const address = server.address().port;
+  try {
+    await fs.writeFile(
+      path.join(__dirname, ".tank-local.js"),
+      `document.currentScript.dataset.port="${address}";document.currentScript.dataset.key="${fileKey}";`,
+      { mode: 0o600 },
+    );
+  } catch (err) {
+    console.error("无法初始化双击页面的存档连接，请使用下面的本机地址。", err.message);
+  }
+  console.log("http://127.0.0.1:" + address);
+});

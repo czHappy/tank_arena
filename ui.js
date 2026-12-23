@@ -382,42 +382,52 @@ $("apiBtn").onclick = () => {
     ].join("  ");
   };
 };
-// The local server can resolve the project path. Standalone pages need a user-granted handle.
-const localStorageServer = document.documentElement.hasAttribute("data-local-storage");
-let archiveDirectory;
+// Read the current loopback port and per-run key at save time so that
+// a server restart does not require reloading a finished match.
+function localConnection() {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "./.tank-local.js?" + Date.now();
+    script.onload = () => {
+      script.remove();
+      resolve(script.dataset);
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("未找到本机服务连接。"));
+    };
+    document.head.append(script);
+  });
+}
+
+const archivePath = "/home/plusai/new_workspace/tank/storage/";
 async function saveArchive(data) {
-  const body = JSON.stringify(data);
-  if (localStorageServer) {
-    const response = await fetch("/storage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-    });
-    if (response.status !== 201) throw Error("写入失败，请检查本地服务和 storage 目录权限。");
-    return response.text();
-  }
-  if (!window.showDirectoryPicker)
-    throw Error("当前浏览器不支持选择目录。请用 Chrome 或 Edge 打开，或在项目中运行 node serve.cjs。");
-  if (!archiveDirectory) {
-    const handle = await window.showDirectoryPicker({ id: "tank-storage", mode: "readwrite" });
-    if (handle.name !== "storage") throw Error("请选择项目中的 storage 文件夹，本次未写入。");
-    archiveDirectory = handle;
-  }
-  const directory = archiveDirectory;
-  for (let copy = 0; ; copy++) {
-    const name = "tank-" + data.seed + (copy ? "-" + copy : "") + ".json";
-    try {
-      await directory.getFileHandle(name);
-      continue;
-    } catch (err) {
-      if (err.name !== "NotFoundError") throw err;
+  let response;
+  try {
+    let url = "/storage";
+    const headers = { "Content-Type": "application/json" };
+    if (location.protocol === "file:") {
+      const { port, key } = await localConnection();
+      if (!/^\d+$/.test(port) || !key) throw Error("无效的本机连接");
+      url = "http://127.0.0.1:" + port + "/storage";
+      headers["X-Tank-Key"] = key;
+    } else if (location.hostname !== "127.0.0.1") {
+      throw Error("请使用本机服务");
     }
-    const file = await directory.getFileHandle(name, { create: true });
-    const writer = await file.createWritable();
-    await writer.write(body);
-    await writer.close();
-    return name;
+    response = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(data),
+      redirect: "error",
+    });
+  } catch {
+    throw Error("请在项目目录运行 node serve.cjs，然后在本页重试。");
   }
+  if (response.status !== 201) {
+    if (response.status === 413) throw Error("存档超过 8 MB，请减少勾选的角色后重试。");
+    throw Error("请检查本机存档服务和 storage 目录的写入权限后重试。");
+  }
+  return response.text();
 }
 
 function result() {
@@ -462,14 +472,11 @@ function result() {
   const status = $("archiveStatus"),
     save = $("export"),
     again = $("again");
-  const hint = () =>
-    localStorageServer || archiveDirectory
-      ? "存档会写入 storage 文件夹，同名存档会自动编号。"
-      : "首次保存请在弹窗中选择项目里的 storage 文件夹，并允许写入。";
-  status.textContent = hint();
+  const hint = "保存位置为 " + archivePath + "，重名时自动编号。";
+  status.textContent = hint;
   $("content").querySelector("table").onchange = () => {
     save.disabled = !selectedIds().length;
-    status.textContent = hint();
+    status.textContent = hint;
   };
   again.onclick = () => {
     dialog.close();
@@ -482,15 +489,9 @@ function result() {
     status.textContent = "正在保存…";
     try {
       const file = await saveArchive(data);
-      status.textContent = "已保存到 storage/" + file;
+      status.textContent = "已保存到 " + archivePath + file;
     } catch (err) {
-      archiveDirectory = undefined;
-      status.textContent =
-        err.name === "AbortError"
-          ? "已取消保存，本局记录仍在。"
-          : err.name === "NotAllowedError"
-            ? "没有写入权限，请重新选择 storage 并允许写入。"
-            : "存档未保存。" + err.message;
+      status.textContent = "未保存，本局记录仍在。" + err.message;
     } finally {
       save.disabled = again.disabled = false;
       checks.forEach((el) => (el.disabled = false));
