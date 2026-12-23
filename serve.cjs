@@ -2,6 +2,7 @@
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { saveResult, readResults } = require("./records.cjs");
 const directory = "/home/plusai/new_workspace/tank/storage";
 // file:// pages have an opaque origin. Require a per-run key available only
 // alongside this local checkout, rather than trusting every "null" origin.
@@ -19,16 +20,22 @@ const server = http.createServer(async (req, res) => {
       const html = await fs.readFile(path.join(__dirname, "arena.html"), "utf8");
       return reply(200, html, "text/html");
     }
-    if (req.url !== "/storage") return reply(404, "Not found");
+    if (req.url !== "/storage" && req.url !== "/history") return reply(404, "Not found");
     if (req.headers.origin === "null") {
       res.setHeader("Access-Control-Allow-Origin", "null");
       if (req.method === "OPTIONS") {
-        res.setHeader("Access-Control-Allow-Methods", "POST");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST");
         res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Tank-Key");
         return reply(204, "");
       }
       if (req.headers["x-tank-key"] !== fileKey) return reply(403, "Forbidden");
-    } else if (req.headers.origin !== "http://" + host) return reply(403, "Forbidden");
+    } else if (
+      req.headers.origin !== "http://" + host &&
+      !(req.method === "GET" && !req.headers.origin && req.headers["sec-fetch-site"] === "same-origin")
+    )
+      return reply(403, "Forbidden");
+    if (req.method === "GET" && req.url === "/history")
+      return reply(200, JSON.stringify(await readResults(directory)), "application/json");
     if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
       return reply(403, "Forbidden");
     const chunks = [];
@@ -40,6 +47,15 @@ const server = http.createServer(async (req, res) => {
     }
     const body = Buffer.concat(chunks);
     const data = JSON.parse(body.toString("utf8"));
+    if (req.url === "/history") {
+      try {
+        await saveResult(directory, data);
+      } catch (e) {
+        if (e.code) throw e;
+        return reply(400, "战绩格式错误");
+      }
+      return reply(201, "ok");
+    }
     if (
       data?.format !== "tank-arena/1" ||
       !Number.isSafeInteger(data.seed) ||

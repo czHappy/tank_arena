@@ -339,7 +339,7 @@ $("rulesBtn").onclick = () =>
       `<p><strong>统一性能</strong>　所有角色初始生命值 ${rules.hp}，最高移速 ${rules.speed} 单位/秒，炮塔每秒最多旋转 ${Math.round((rules.turn * 180) / Math.PI)}°，每秒决策 ${rules.decisionHz} 次。</p>` +
       `<p><strong>火力</strong>　每 ${rules.reload / rules.hz} 秒可开一炮，弹速 ${rules.shotSpeed} 单位/秒，命中伤害 ${rules.damage}。炮弹最多反弹 ${rules.bounces} 次，不会伤到发射者。</p>` +
       "<p><strong>决胜阶段</strong>　第 35 秒起安全区逐渐缩小，圈外每半秒扣 10 点生命。第 65 秒起全场扣血。如果最后几辆车在同一帧全部出局，依次比较击杀数、有效伤害，仍相同则按开局种子抽签。</p>" +
-      "<p><strong>观战与存档</strong>　点击地图名切换地图，右下角可以调速。点击战报查看淘汰记录。结算后可选角色保存 JSON 到 storage 目录，重新选角将清空本局记录。</p>",
+      "<p><strong>观战与存档</strong>　点击地图名切换地图，右下角可以调速。点击战报查看淘汰记录。结算后可选角色保存 JSON 到 storage 目录，重新选角后无法再导出本局操作。</p>",
   );
 $("apiBtn").onclick = () => {
   modal(
@@ -401,21 +401,21 @@ function localConnection() {
 }
 
 const archivePath = "/home/plusai/new_workspace/tank/storage/";
-async function saveArchive(data) {
+async function localRequest(endpoint, data) {
   let response;
   try {
-    let url = "/storage";
+    let url = endpoint;
     const headers = { "Content-Type": "application/json" };
     if (location.protocol === "file:") {
       const { port, key } = await localConnection();
       if (!/^\d+$/.test(port) || !key) throw Error("无效的本机连接");
-      url = "http://127.0.0.1:" + port + "/storage";
+      url = "http://127.0.0.1:" + port + endpoint;
       headers["X-Tank-Key"] = key;
     } else if (location.hostname !== "127.0.0.1") {
       throw Error("请使用本机服务");
     }
     response = await fetch(url, {
-      method: "POST",
+      method: data ? "POST" : "GET",
       headers,
       body: JSON.stringify(data),
       redirect: "error",
@@ -423,6 +423,10 @@ async function saveArchive(data) {
   } catch {
     throw Error("请在项目目录运行 node serve.cjs，然后在本页重试。");
   }
+  return response;
+}
+async function saveArchive(data) {
+  const response = await localRequest("/storage", data);
   if (response.status !== 201) {
     if (response.status === 413) throw Error("存档超过 8 MB，请减少勾选的角色后重试。");
     throw Error("请检查本机存档服务和 storage 目录的写入权限后重试。");
@@ -431,6 +435,7 @@ async function saveArchive(data) {
 }
 
 function result() {
+  const recording = recordMatch(current);
   const t = current.result[0];
   modal(
     "对战结算",
@@ -463,10 +468,14 @@ function result() {
             '" checked></td></tr>',
         )
         .join("") +
-      '</tbody></table><p class="note">勾选要保存操作的智能体。JSON 同时包含全局事件、地图和所有角色的成绩。重新选角将清空本局记录。</p><p id="archiveStatus" class="note" role="status"></p><div class="buttons"><button id="again" class="secondary">重新选角</button><button class="primary" id="export">' +
+      '</tbody></table><p class="note">勾选要保存操作的智能体。JSON 同时包含全局事件、地图和所有角色的成绩。重新选角后无法再导出本局操作。</p><p id="recordStatus" class="note" role="status">正在记录战绩…</p><p id="archiveStatus" class="note" role="status"></p><div class="buttons"><button id="again" class="secondary">重新选角</button><button class="primary" id="export">' +
       icon("save") +
       "保存存档</button></div>",
   );
+  const notice = $("recordStatus");
+  recording.then((ok) => {
+    notice.textContent = ok ? "已计入历史战绩" : "战绩未写入。启动本机服务后重新打开结算页即可重试。";
+  });
   const checks = Array.from($("content").querySelectorAll("input:checked"));
   const selectedIds = () => checks.filter((el) => el.checked).map((el) => el.value);
   const status = $("archiveStatus"),
@@ -483,7 +492,7 @@ function result() {
     preview();
   };
   save.onclick = async () => {
-    const data = current.archive(selectedIds());
+    const data = { ...current.archive(selectedIds()), ...current.historyMeta };
     save.disabled = again.disabled = true;
     checks.forEach((el) => (el.disabled = true));
     status.textContent = "正在保存…";

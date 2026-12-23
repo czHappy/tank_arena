@@ -188,7 +188,7 @@ label span:nth-child(3) svg {
   width: 15px;
   color: #9daec0;
 }
-select {
+label select {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -743,5 +743,162 @@ th:nth-child(2) {
   }
   td:nth-child(2) {
     overflow-wrap: anywhere;
+  }
+}
+
+#historyBtn,
+#content #returnBoard {
+  color: var(--mint);
+}
+dialog:has(.history) {
+  width: min(94%, 750px);
+}
+.history {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.history td,
+.history th {
+  padding: 9px 6px;
+}
+.history td:nth-child(2),
+.history th:nth-child(2) {
+  padding-left: 12px;
+}
+.history .standings td {
+  padding-block: 3px;
+}
+.standings tbody tr {
+  cursor: pointer;
+}
+.standings tbody tr:hover {
+  background: #1a2b37;
+}
+.standings tr td:last-child {
+  color: var(--grey);
+  font-size: 20px;
+}
+.standings tbody tr:nth-child(-n + 3) td:first-child {
+  color: #ffda81;
+  font-weight: bold;
+}
+#content .history button {
+  padding: 0;
+  text-align: left;
+}
+.rateBar {
+  width: 74px;
+  margin: 4px 0 0 auto;
+  background: #283748;
+  border-radius: 3px;
+}
+.rateBar div {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--mint);
+}
+.historyTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.historyTop {
+  font-size: 17px;
+  flex-wrap: wrap;
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px 6px;
+  background: #0b131e;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 14px 0 20px;
+  padding: 12px 4%;
+  font-size: 13px;
+}
+.summary strong {
+  display: block;
+  font-size: 20px;
+}
+#rankMetric,
+#metric {
+  background: #192636;
+  color: var(--mint);
+  border: 1px solid #314253;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 14px;
+}
+#chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  cursor: crosshair;
+  touch-action: pan-y;
+  fill: var(--grey);
+  font: 11px var(--mono);
+}
+#chart {
+  background: #0b131e;
+  border-radius: 8px;
+  margin-top: 12px;
+}
+.history .rivals :is(td, th):first-child {
+  text-align: left;
+}
+.history .rivals :is(td, th):nth-child(2) {
+  text-align: right;
+  padding-left: 3px;
+}
+.history .rivals :is(td, th):not(:first-child) {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .history .wideStat {
+    display: none;
+  }
+  .history table,
+  #content .history button {
+    font-size: 12px;
+  }
+  .history :is(td, th),
+  .history :is(td, th):nth-child(2) {
+    padding: 6px 3px;
+  }
+  .history th {
+    white-space: nowrap;
+  }
+  .history .rivals :is(td, th):last-child {
+    white-space: normal;
+    max-width: 65px;
+  }
+  .rateBar {
+    width: 45px;
+  }
+  .summary strong {
+    font-size: 16px;
+  }
+}
+
+.emptyTrend {
+  text-align: center;
+  padding: 40px;
+}
+#rankMetric {
+  margin-bottom: 12px;
+}
+@media (max-width: 520px) {
+  .summary {
+    font-size: 11px;
+    padding: 10px 6px;
+  }
+  .summary strong {
+    font-size: 14px;
+  }
+  .history .standings td:last-child,
+  .history .standings th:last-child {
+    display: none;
   }
 }

@@ -215,3 +215,78 @@ const legacy = loadStrategy(
   'registerAgent({id:"legacy",name:"Legacy",color:"#ff5566",style:"旧版",create(){return ()=>42}})',
 );
 assert.equal(legacy.create()(), 42);
+
+require("node:test")("历史战绩去重，按时间汇总，区分同场排名和直接淘汰", async (t) => {
+  const { readResults, saveResult } = require("./records.cjs");
+  const { randomUUID } = require("node:crypto");
+  const { tmpdir } = require("node:os");
+  const dir = await fs.promises.mkdtemp(path.join(tmpdir(), "tank-results-"));
+  t.after(() => fs.promises.rm(dir, { recursive: true, force: true }));
+  const { standings, opponents } = new Function(
+    "$",
+    read("history.js") + "\nreturn {standings,opponents}",
+  )(() => ({}));
+  const game = (order, time) => ({
+    format: "tank-arena/1",
+    seed: 123,
+    time,
+    ticks: 300,
+    players: order.map((id, i) => ({ id, name: id, place: i + 1, kills: i ? 0 : 2 })),
+    events: [
+      ...order.slice(1).map((id) => ({ type: "out", id, by: order[0] })),
+      { type: "win", id: order[0] },
+    ],
+  });
+  const first = game(["a", "b", "c"], 1000);
+  const next = { ...game(["b", "a", "c"], 2000), matchId: randomUUID() };
+  assert.deepEqual((await readResults(dir)).matches, []);
+  await saveResult(dir, next);
+  await saveResult(dir, next);
+  for (const [i, data] of [first, { ...first, actions: { a: [] } }, next, {}].entries()) {
+    await fs.promises.writeFile(path.join(dir, i + ".json"), JSON.stringify(data));
+  }
+  const { matches, skipped } = await readResults(dir);
+  assert.equal(skipped, 1);
+  assert.deepEqual(
+    matches.map((m) => m.time),
+    [1000, 2000],
+  );
+  const board = standings(matches);
+  assert.deepEqual(
+    board.map((a) => a.rate),
+    [0.5, 0.5, 0],
+  );
+  assert.deepEqual(
+    board[0].games.map((g) => g.rate),
+    [1, 0.5],
+  );
+  assert.deepEqual(
+    opponents(board[0]).map((r) => [r.name, r.games, r.wins, r.kills, r.deaths]),
+    [
+      ["c", 2, 2, 1, 0],
+      ["b", 2, 1, 1, 1],
+    ],
+  );
+
+  assert.equal(board[0].avgDamage, null);
+  const full = structuredClone(next);
+  Object.assign(full.players[0], { hits: 2, shots: 4, damage: 50, end: 300 });
+  await fs.promises.writeFile(path.join(dir, "full.json"), JSON.stringify(full));
+  const joined = await readResults(dir);
+  assert.equal(joined.matches.length, 2);
+  const b = standings(joined.matches).find((a) => a.id === "b");
+  assert.equal(b.survival, 5);
+  assert.equal(b.accuracy, 0.5);
+  assert.equal(b.avgDamage, 50);
+  assert.equal(b.avgKills, 1);
+  assert.equal(b.best, 2);
+  assert.equal(b.kd, 2);
+  const last = structuredClone(full);
+  Object.assign(last.players[0], { hits: 1, shots: 6, damage: 25, kills: 1 });
+  last.events[0].by = null;
+  const updated = standings([joined.matches[1], { ...last, hz: 60 }]);
+  assert.equal(updated[0].accuracy, 0.3);
+  assert.equal(updated[0].kd, Infinity);
+  assert.equal(updated.find((a) => a.id === "a").deaths, 2);
+  assert.equal(opponents(updated[0]).find((r) => r.name === "a").kills, 1);
+});
