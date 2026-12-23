@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>坦克大战 · AI Arena</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand">
+          <svg viewBox="0 0 56 40" fill="currentColor" aria-hidden="true">
+            <path
+              d="M4 24h45l4 5-7 9H10L1 29zm8 4v5h7v-5zm12 0v5h7v-5zm12 0v5h7v-5z"
+              fill-rule="evenodd"
+            />
+            <path
+              d="m3 21 5-7h6l5-10h16l4 5h12V7h5v9h-5v-2H39l3 3h5l4 4zM22 8l-2 5h5l2-5z"
+              fill-rule="evenodd"
+            />
+          </svg>
+          <h1>坦克大战</h1>
+          <b>AI ARENA</b>
+        </div>
+        <nav>
+          <button id="rulesBtn" title="对战规则" data-icon="book"><span>对战规则</span></button
+          ><button id="apiBtn" title="智能体接口" data-icon="code"><span>智能体接口</span></button>
+          <i></i><button id="sound" title="打开音效" data-icon="mute"></button
+          ><button id="full" title="全屏" data-icon="expand"></button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="stage panel">
+        <div class="bar">
+          <label id="mapLabel"
+            ><span data-icon="map"></span><strong id="mapName"></strong><span data-icon="down"></span
+            ><select aria-label="选择地图" id="map"></select
+          ></label>
+          <div class="time" data-icon="clock"><b id="timer">00:00</b></div>
+          <div id="status">等待开战</div>
+        </div>
+        <div class="field">
+          <canvas aria-label="坦克战场俯视图"></canvas>
+          <div class="corners"></div>
+          <div id="overlay" hidden></div>
+        </div>
+        <div class="foot">
+          <button id="feedBtn" title="查看战报" data-icon="feed">战报</button><i></i>
+          <div id="feed" role="status"></div>
+          <label id="pace"
+            ><span data-icon="speed"></span><b id="rate">1×</b><span data-icon="down"></span
+            ><select id="speed" aria-label="对战速度">
+              <option value=".5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select></label
+          >
+        </div>
+      </section>
+      <aside class="panel">
+        <div class="asideHead">
+          <h2 data-icon="users"><span id="sideTitle">参战智能体</span></h2>
+          <span id="count"></span><button id="all"></button>
+        </div>
+        <div id="roster"></div>
+        <div class="buttons">
+          <button id="mainBtn" class="primary"></button
+          ><button id="reset" title="结束本局" data-icon="stop" hidden></button>
+        </div>
+      </aside>
+    </main>
+    <dialog>
+      <div class="dialogHead">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" title="关闭" data-icon="close"></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <script src="engine.js"></script>
+    <script src="agent.js"></script>
+    <script src="tactics.js"></script>
+    <script src="agents/gpt-6-3-astra-high.js"></script>
+    <script src="agents/viper.js"></script>
+    <script src="agents/blaze.js"></script>
+    <script src="agents/ghost.js"></script>
+    <script src="agents/atlas.js"></script>
+    <script src="agents/echo.js"></script>
+    <script src="agents/flash.js"></script>
+    <script src="agents/frost.js"></script>
+    <script src="agents/nova.js"></script>
+    <script src="agents/qwen4-max.js"></script>
+    <script src="render.js"></script>
+    <script src="ui.js"></script>
+  </body>
+</html>

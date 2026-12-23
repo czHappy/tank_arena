@@ -1,0 +1,2183 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>坦克大战 · AI Arena</title>
+    <style>:root {
+  color-scheme: dark;
+  --mint: #49f5bd;
+  --border: #243140;
+  --grey: #9faebf;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #080d15;
+  color: #eef4fa;
+  font:
+    15px/1.5 "Trebuchet MS",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    sans-serif;
+  min-height: 100vh;
+}
+button,
+select {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+button,
+h2,
+nav,
+.brand,
+.bar,
+.time,
+.foot,
+.asideHead,
+.buttons,
+label,
+.dialogHead,
+.row {
+  display: flex;
+  align-items: center;
+}
+button,
+label,
+h2,
+.time {
+  gap: 9px;
+}
+button {
+  justify-content: center;
+  transition:
+    color 0.16s,
+    background 0.16s,
+    transform 0.16s;
+}
+button:hover {
+  color: var(--mint);
+}
+button:active {
+  transform: scale(0.98);
+}
+button:focus-visible,
+label:focus-within {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+[hidden] {
+  display: none !important;
+}
+svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  vertical-align: middle;
+}
+.wrap {
+  width: min(
+    93%,
+    max(
+      960px,
+      calc(
+        (
+            100vh - clamp(68px, 8.7vh, 92px) - clamp(36px, 6.6vh, 84px) - clamp(108px, 13.8vh, 144px) -
+              4px
+          ) /
+          0.65 + 30px + clamp(16px, 1.6vw, 27px) + clamp(315px, 24.8vw, 395px)
+      )
+    ),
+    1630px
+  );
+  margin: auto;
+}
+header {
+  border-bottom: 1px solid #202935;
+  background: #0d131e;
+}
+header .wrap {
+  height: clamp(68px, 8.7vh, 92px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.brand {
+  gap: 13px;
+  color: var(--mint);
+}
+.brand svg {
+  width: 49px;
+  height: auto;
+}
+h1,
+h2 {
+  font-size: 18px;
+  margin: 0;
+}
+h1 {
+  color: white;
+  font-size: 26px;
+  letter-spacing: 1px;
+  font-weight: 1000;
+  transform: skew(-9deg);
+}
+.brand b {
+  font: italic 900 16px var(--mono);
+  letter-spacing: 1.4px;
+  margin: 4px 0 0 2px;
+}
+nav {
+  gap: 26px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #c4cfdc;
+}
+nav button {
+  min-height: 36px;
+}
+i {
+  display: block;
+  height: 19px;
+  width: 1px;
+  flex: none;
+  background: #2c3745;
+}
+main.wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(315px, 24.8vw, 395px);
+  gap: clamp(16px, 1.6vw, 27px);
+  padding: clamp(18px, 3.3vh, 42px) 0;
+}
+.panel,
+dialog {
+  border: 1px solid var(--border);
+  background: #101823;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px #02060929;
+}
+.stage {
+  align-self: start;
+}
+.bar,
+.foot {
+  justify-content: space-between;
+  height: clamp(54px, 6.9vh, 72px);
+  padding: 0 21px;
+  position: relative;
+}
+.bar label {
+  font-size: 17px;
+  position: relative;
+  cursor: pointer;
+}
+.bar label span:first-child,
+.asideHead svg {
+  color: var(--mint);
+}
+label span {
+  display: flex;
+}
+label span:nth-child(3) svg {
+  width: 15px;
+  color: #9daec0;
+}
+select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+select option {
+  background: #192531;
+  color: white;
+}
+.time {
+  font: 20px var(--mono);
+  letter-spacing: 1px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.time svg {
+  color: var(--grey);
+  width: 18px;
+}
+#status {
+  color: var(--mint);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 500;
+}
+#status:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  box-shadow: 0 0 10px #42fbc499;
+  border-radius: 50%;
+}
+.field {
+  position: relative;
+  margin: 0 14px;
+  box-shadow:
+    0 0 0 2px #3b5567,
+    0 0 0 5px #0b111b;
+  isolation: isolate;
+}
+canvas {
+  width: 100%;
+  display: block;
+}
+.corners {
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  border: 3px solid #8ee7d6;
+  clip-path: polygon(
+    0 0,
+    20px 0,
+    20px 20px,
+    calc(100% - 20px) 20px,
+    calc(100% - 20px) 0,
+    100% 0,
+    100% 20px,
+    calc(100% - 20px) 20px,
+    calc(100% - 20px) calc(100% - 20px),
+    100% calc(100% - 20px),
+    100% 100%,
+    calc(100% - 20px) 100%,
+    calc(100% - 20px) calc(100% - 20px),
+    20px calc(100% - 20px),
+    20px 100%,
+    0 100%,
+    0 calc(100% - 20px),
+    20px calc(100% - 20px),
+    20px 20px,
+    0 20px
+  );
+}
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #05091c65;
+  font-size: 34px;
+  font-weight: 900;
+  text-shadow: 0 2px 8px #000;
+}
+.foot {
+  justify-content: start;
+  gap: 15px;
+  color: var(--grey);
+  font-size: 14px;
+}
+#feedBtn {
+  color: #c7d4df;
+  flex: none;
+}
+#feedBtn svg {
+  color: var(--mint);
+}
+#feed {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#feed time,
+article time {
+  font: 14px var(--mono);
+  margin-right: 12px;
+  color: #7f91a8;
+}
+#pace {
+  position: relative;
+  margin-left: auto;
+  gap: 6px;
+  padding: 4px;
+  color: #c9d6e2;
+  font: 16px var(--mono);
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  padding: 0 clamp(14px, 1.36vw, 24px) clamp(16px, 1.45vw, 26px);
+  gap: 0;
+  min-width: 0;
+}
+.asideHead {
+  height: clamp(54px, 6.9vh, 72px);
+  gap: 11px;
+}
+.asideHead button {
+  margin-left: auto;
+  color: #abbac9;
+  font-size: 13px;
+}
+.asideHead button:hover {
+  color: white;
+}
+#count {
+  color: #8b9caf;
+  font: 15px var(--mono);
+}
+#count b {
+  color: var(--mint);
+}
+#roster {
+  flex: 1;
+  display: grid;
+  gap: clamp(6px, 0.9vh, 12px);
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  min-height: 0;
+  position: relative;
+}
+.row {
+  position: relative;
+  justify-content: start;
+  background: #182230;
+  border: 1px solid #283544;
+  border-radius: 9px;
+  padding: 0 clamp(10px, 1vw, 20px);
+  gap: clamp(10px, 1.1vw, 22px);
+  min-height: 38px;
+  text-align: left;
+}
+.row:hover:not(:disabled) {
+  border-color: #476071;
+  background: #1d2b3a;
+}
+.row strong {
+  font:
+    700 clamp(16px, 1.2vw, 20px) "Trebuchet MS",
+    Arial,
+    sans-serif;
+  color: var(--tank);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.smallTank {
+  width: clamp(42px, 3.55vw, 60px);
+  height: auto;
+  filter: drop-shadow(0px 3px 2px #0006);
+}
+.row small {
+  font-size: 13px;
+  color: #9daec1;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.check {
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  background: var(--mint);
+  color: #06261d;
+  border-radius: 5px;
+  flex: none;
+}
+.check svg {
+  width: 15px;
+  stroke-width: 3;
+}
+.off {
+  background: #101823;
+}
+.off .check {
+  border: 1px solid #536377;
+  background: none;
+  color: transparent;
+}
+.off strong,
+.off .smallTank,
+.off small {
+  opacity: 0.5;
+  filter: grayscale(0.65);
+}
+.row:disabled {
+  opacity: 1;
+}
+.row:disabled.off {
+  opacity: 0.65;
+}
+.hp {
+  height: 3px;
+  position: absolute;
+  bottom: 0;
+  left: 4%;
+  width: 92%;
+  background: #060e15;
+  border-radius: 5px;
+}
+.hp span {
+  display: block;
+  background: var(--tank);
+  height: 100%;
+}
+.buttons {
+  margin-top: clamp(14px, 2.2vh, 25px);
+  gap: 10px;
+}
+.buttons button,
+.primary,
+.secondary {
+  flex: 1;
+  background: var(--mint);
+  color: #06251c;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  border-radius: 9px;
+  min-height: clamp(48px, 6.6vh, 66px);
+}
+.buttons button:hover,
+.primary:hover {
+  background: #79ffd6;
+  color: #06251c;
+}
+#reset,
+.secondary {
+  background: #243243;
+  color: #e4e9ef;
+}
+#reset {
+  flex: 0 0 54px;
+}
+#reset:hover,
+.secondary:hover {
+  background: #34475b;
+  color: white;
+}
+dialog {
+  width: min(94%, 600px);
+  max-height: 86vh;
+  color: #ebf1f7;
+  margin: auto;
+  padding: 0;
+}
+dialog::backdrop {
+  background: #010711bd;
+  backdrop-filter: blur(5px);
+}
+.dialogHead {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: #101823;
+  z-index: 1;
+}
+#content {
+  padding: 22px 24px 26px;
+  color: #becbd8;
+  line-height: 1.8;
+}
+#content p {
+  margin: 0 0 15px;
+}
+#content p:last-child {
+  margin: 0;
+}
+#content strong {
+  color: white;
+}
+#content button {
+  min-height: 44px;
+  font-size: 15px;
+  letter-spacing: 0;
+  padding: 0 16px;
+}
+#content input {
+  accent-color: var(--mint);
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  font: 14px/1.6 var(--mono);
+  border-radius: 8px;
+  background: #080e16;
+  color: #96f4d6;
+}
+article {
+  padding: 6px 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+th {
+  font-weight: 400;
+  color: #99abba;
+}
+td,
+th {
+  padding: 6px 3px;
+  border-bottom: 1px solid #26313e;
+}
+td:nth-child(2),
+th:nth-child(2) {
+  text-align: left;
+  padding-left: 14px;
+}
+#content .note {
+  font-size: 13px;
+  color: #9eb0c4;
+  margin: 12px 0;
+}
+@media (min-width: 981px) {
+  #roster.overflow {
+    overflow: auto;
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+  }
+  aside {
+    position: relative;
+  }
+  #roster.overflow {
+    inset: clamp(54px, 6.9vh, 72px) 14px clamp(88px, 11vh, 118px);
+  }
+  .overflow .row {
+    flex: 1 0 44px;
+  }
+  aside:has(.overflow) .buttons {
+    margin-top: auto;
+  }
+}
+@media (max-width: 1150px) {
+  .wrap {
+    width: 96%;
+  }
+  .row {
+    gap: 10px;
+  }
+  .row small {
+    font-size: 12px;
+  }
+  .bar,
+  .foot {
+    padding: 0 15px;
+  }
+}
+@media (max-width: 980px) {
+  main.wrap {
+    grid-template-columns: 1fr;
+    padding: 15px 0;
+  }
+  .wrap {
+    width: 94%;
+  }
+  #roster {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: none;
+  }
+  .row {
+    min-height: 54px;
+  }
+  nav {
+    gap: 14px;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .brand b {
+    font-size: 13px;
+  }
+}
+@media (max-width: 720px) {
+  nav span,
+  nav i,
+  .brand b {
+    display: none;
+  }
+  .brand svg {
+    width: 36px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  header .wrap {
+    height: 56px;
+  }
+  nav {
+    gap: 16px;
+  }
+  nav svg {
+    width: 18px;
+  }
+  .bar,
+  .foot {
+    height: 46px;
+    font-size: 12px;
+    gap: 7px;
+    padding: 0 10px;
+  }
+  .time {
+    font-size: 15px;
+  }
+  .bar label,
+  #status {
+    font-size: 13px;
+  }
+  .bar label,
+  .time,
+  #status,
+  #pace {
+    gap: 4px;
+  }
+  .bar svg,
+  .foot svg {
+    width: 15px;
+  }
+  .field {
+    margin: 0 7px;
+  }
+  .row {
+    gap: 6px;
+    padding: 0 7px;
+    min-height: 49px;
+  }
+  .row small {
+    display: none;
+  }
+  .row strong {
+    font-size: 14px;
+  }
+  .smallTank {
+    width: 34px;
+  }
+  .row .check {
+    margin-left: auto;
+    width: 16px;
+    height: 16px;
+  }
+  .row:disabled small {
+    display: block;
+    font-size: 11px;
+  }
+  .row:disabled strong {
+    font-size: 12px;
+  }
+  .row:disabled .smallTank {
+    display: none;
+  }
+  aside {
+    padding: 0 10px 12px;
+  }
+  .asideHead {
+    height: 48px;
+  }
+  h2 {
+    font-size: 16px;
+  }
+  #pace {
+    font-size: 14px;
+  }
+  #feed time,
+  #feedBtn svg {
+    display: none;
+  }
+  #content {
+    padding: 12px;
+  }
+  .dialogHead {
+    padding: 14px;
+  }
+  .panel {
+    border-radius: 12px;
+  }
+}
+
+.row.longName {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  row-gap: 0;
+}
+.longName .smallTank {
+  grid-area: 1 / 1 / 3 / 2;
+}
+.longName strong {
+  grid-area: 1 / 2;
+  font-size: 15px;
+}
+.longName small {
+  grid-area: 2 / 2;
+  margin-left: 0;
+  font-size: 12px;
+}
+.longName .check {
+  grid-area: 1 / 3 / 3 / 4;
+}
+@media (max-width: 720px) {
+  .longName .smallTank {
+    display: none;
+  }
+  .row.longName {
+    column-gap: 2px;
+    grid-template-columns: 0 minmax(0, 1fr) auto;
+  }
+  .row.longName strong {
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  td:nth-child(2) {
+    overflow-wrap: anywhere;
+  }
+}
+</style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand">
+          <svg viewBox="0 0 56 40" fill="currentColor" aria-hidden="true">
+            <path
+              d="M4 24h45l4 5-7 9H10L1 29zm8 4v5h7v-5zm12 0v5h7v-5zm12 0v5h7v-5z"
+              fill-rule="evenodd"
+            />
+            <path
+              d="m3 21 5-7h6l5-10h16l4 5h12V7h5v9h-5v-2H39l3 3h5l4 4zM22 8l-2 5h5l2-5z"
+              fill-rule="evenodd"
+            />
+          </svg>
+          <h1>坦克大战</h1>
+          <b>AI ARENA</b>
+        </div>
+        <nav>
+          <button id="rulesBtn" title="对战规则" data-icon="book"><span>对战规则</span></button
+          ><button id="apiBtn" title="智能体接口" data-icon="code"><span>智能体接口</span></button>
+          <i></i><button id="sound" title="打开音效" data-icon="mute"></button
+          ><button id="full" title="全屏" data-icon="expand"></button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="stage panel">
+        <div class="bar">
+          <label id="mapLabel"
+            ><span data-icon="map"></span><strong id="mapName"></strong><span data-icon="down"></span
+            ><select aria-label="选择地图" id="map"></select
+          ></label>
+          <div class="time" data-icon="clock"><b id="timer">00:00</b></div>
+          <div id="status">等待开战</div>
+        </div>
+        <div class="field">
+          <canvas aria-label="坦克战场俯视图"></canvas>
+          <div class="corners"></div>
+          <div id="overlay" hidden></div>
+        </div>
+        <div class="foot">
+          <button id="feedBtn" title="查看战报" data-icon="feed">战报</button><i></i>
+          <div id="feed" role="status"></div>
+          <label id="pace"
+            ><span data-icon="speed"></span><b id="rate">1×</b><span data-icon="down"></span
+            ><select id="speed" aria-label="对战速度">
+              <option value=".5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select></label
+          >
+        </div>
+      </section>
+      <aside class="panel">
+        <div class="asideHead">
+          <h2 data-icon="users"><span id="sideTitle">参战智能体</span></h2>
+          <span id="count"></span><button id="all"></button>
+        </div>
+        <div id="roster"></div>
+        <div class="buttons">
+          <button id="mainBtn" class="primary"></button
+          ><button id="reset" title="结束本局" data-icon="stop" hidden></button>
+        </div>
+      </aside>
+    </main>
+    <dialog>
+      <div class="dialogHead">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" title="关闭" data-icon="close"></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <script>"use strict";
+const W = 1200,
+  H = 780,
+  R = 21,
+  STEP = 60;
+// All tanks share these limits, regardless of their strategy.
+const rules = Object.freeze({
+  width: W,
+  height: H,
+  radius: R,
+  hz: STEP,
+  decisionHz: 10,
+  speed: 146,
+  turn: Math.PI * 2,
+  shotSpeed: 440,
+  shotRadius: 5,
+  shotLife: 180,
+  bounces: 1,
+  damage: 25,
+  reload: 48,
+  hp: 100,
+  shrinkAt: 35,
+  closeAt: 65,
+  zoneDps: 20,
+});
+const maps = [
+  {
+    name: "霓虹要塞",
+    walls: [
+      [218, 122, 168, 20],
+      [148, 260, 20, 140],
+      [300, 260, 20, 136],
+      [320, 376, 115, 20],
+      [510, 218, 180, 20],
+      [765, 116, 20, 150],
+      [785, 246, 180, 20],
+      [1032, 380, 20, 140],
+      [880, 384, 20, 136],
+      [765, 384, 115, 20],
+      [814, 638, 168, 20],
+      [510, 542, 180, 20],
+      [415, 514, 20, 150],
+      [235, 514, 180, 20],
+    ],
+  },
+  {
+    name: "交叉火线",
+    walls: [
+      [180, 210, 240, 22],
+      [398, 232, 22, 72],
+      [780, 210, 240, 22],
+      [780, 232, 22, 72],
+      [180, 548, 240, 22],
+      [398, 476, 22, 72],
+      [780, 548, 240, 22],
+      [780, 476, 22, 72],
+      [589, 115, 22, 140],
+      [589, 525, 22, 140],
+      [494, 379, 212, 22],
+    ],
+  },
+  {
+    name: "回声走廊",
+    walls: [
+      [230, 112, 22, 208],
+      [230, 460, 22, 208],
+      [948, 112, 22, 208],
+      [948, 460, 22, 208],
+      [380, 155, 200, 22],
+      [620, 603, 200, 22],
+      [380, 320, 22, 190],
+      [798, 270, 22, 190],
+      [535, 298, 130, 20],
+      [535, 462, 130, 20],
+    ],
+  },
+];
+const spawns = [
+  [116, 152],
+  [1084, 628],
+  [894, 138],
+  [306, 642],
+  [540, 390],
+  [1076, 280],
+  [124, 526],
+  [658, 675],
+];
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
+  dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+function inside(x, y, [l, t, w, h], r = 0) {
+  return x > l - r && x < l + w + r && y > t - r && y < t + h + r;
+}
+function blocked(x, y, walls, r = R) {
+  return x < r || y < r || x > W - r || y > H - r || walls.some((w) => inside(x, y, w, r));
+}
+function random(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+const registry = [];
+function registerAgent(entry) {
+  // Support existing factory-style plugins through the same match lifecycle.
+  const a = typeof entry === "function" ? classToSpec(entry) : entry;
+  if (a && Object.keys(a).some((key) => Object.hasOwn(rules, key) || key === "rules"))
+    throw Error("坦克参数由引擎统一设定，角色不能覆盖对战规则");
+  if (registry.some((b) => b.id === a?.id)) throw Error("智能体 ID 已存在，请更换 ID 或刷新页面后重试");
+  if (
+    typeof a.id !== "string" ||
+    typeof a.color !== "string" ||
+    (a.version != null && typeof a.version !== "string") ||
+    !/^[a-z][a-z0-9_-]{0,23}$/.test(a.id) ||
+    !/^#[a-f0-9]{6}$/i.test(a.color) ||
+    typeof a.name !== "string" ||
+    !a.name.trim() ||
+    a.name.length > 24 ||
+    typeof a.style !== "string" ||
+    a.style.length > 8 ||
+    typeof a.create !== "function"
+  )
+    throw Error("请检查智能体 ID、名称、颜色、策略标签和工厂函数");
+  const { id, name, color, style, version, create } = a;
+  registry.push({ id, name, color, style, version, create });
+}
+// Each trusted file has its own lexical scope. This does not sandbox its code.
+function loadStrategy(source) {
+  const entries = [];
+  const install = new Function("registerAgent", "TankAgent", "Tactics", '"use strict";\n' + source);
+  install((spec) => entries.push(spec), TankAgent, Tactics);
+  if (entries.length !== 1) throw Error("每个文件必须调用一次 registerAgent");
+  registerAgent(entries[0]);
+  return registry.at(-1);
+}
+function tankState({ id, x, y, angle, hp, kills, cooldown, damage, vx, vy }) {
+  return { id, x, y, angle, hp, kills, cooldown, damage, vx, vy };
+}
+function control(input, tank) {
+  const n = (x) => (Number.isFinite(x) ? clamp(x, -1, 1) : 0);
+  const x = n(input?.dx),
+    y = n(input?.dy),
+    len = Math.max(1, Math.hypot(x, y));
+  return {
+    dx: x / len,
+    dy: y / len,
+    aim: Number.isFinite(input?.aim) ? input.aim % (2 * Math.PI) : tank.angle,
+    fire: input?.fire === true,
+  };
+}
+class Match {
+  constructor(players, map = 0, seed = 1, preview = false) {
+    this.map = maps[map];
+    this.seed = seed;
+    this.tick = 0;
+    this.events = [];
+    this.bullets = [];
+    this.result = null;
+    this.zone = { x: W / 2, y: H / 2, radius: 730, active: false };
+    const rng = random(seed),
+      places = spawns.slice();
+    const defaultPreview =
+      preview && players.every((a) => registry.includes(a) && registry.indexOf(a) < 8);
+    if (!preview)
+      for (let i = places.length - 1; i > 0; i--) {
+        let j = Math.floor(rng() * (i + 1));
+        [places[i], places[j]] = [places[j], places[i]];
+      }
+    this.tanks = players.map((a, i) => {
+      let [x, y] = places[defaultPreview ? registry.indexOf(a) : i];
+      if (blocked(x, y, this.map.walls)) y = 310;
+      const angle = Math.atan2(H / 2 - y, W / 2 - x);
+      const t = {
+        ...a,
+        x,
+        y,
+        angle,
+        hull: angle,
+        hp: rules.hp,
+        kills: 0,
+        damage: 0,
+        cooldown: 0,
+        shots: 0,
+        hits: 0,
+        vx: 0,
+        vy: 0,
+        log: [],
+        place: 0,
+        errors: 0,
+        tie: rng(),
+      };
+      t.initial = tankState(t);
+      if (!preview)
+        try {
+          t.decide = a.create({ random: random(Math.floor(rng() * 4294967296)) });
+        } catch {
+          t.decide = null;
+        }
+      return t;
+    });
+  }
+  emit(type, fields = {}) {
+    this.events.push({ tick: this.tick, type, ...fields });
+  }
+  decide(live) {
+    const snapshot = {
+      tick: this.tick,
+      walls: this.map.walls,
+      zone: this.zone,
+      bullets: this.bullets,
+    };
+    const states = live.map(tankState);
+    live.forEach((t, i) => {
+      try {
+        // Never give an unbound legacy callback the live tank as its receiver.
+        const decide = t.decide;
+        const view = structuredClone({
+          ...snapshot,
+          self: states[i],
+          enemies: states.filter((_, j) => j !== i),
+        });
+        const input = decide({ ...view, rules });
+        if (typeof input?.then === "function") {
+          Promise.resolve(input).catch(() => {});
+          throw Error("决策必须同步返回");
+        }
+        t.cmd = control(input, t);
+      } catch {
+        t.cmd = control(null, t);
+        if (!t.errors++) this.emit("error", { id: t.id });
+      }
+      t.log.push({ tick: this.tick, ...t.cmd, state: states[i] });
+    });
+  }
+  move(t, live) {
+    const c = t.cmd,
+      delta = rules.speed / STEP,
+      x = t.x,
+      y = t.y;
+    t.angle += clamp(angleDiff(c.aim, t.angle), -rules.turn / STEP, rules.turn / STEP);
+    const free = (a, b) =>
+      !blocked(a, b, this.map.walls) &&
+      !live.some((o) => o !== t && Math.hypot(a - o.x, b - o.y) < 2 * R);
+    if (free(x + c.dx * delta, y)) t.x += c.dx * delta;
+    if (free(t.x, y + c.dy * delta)) t.y += c.dy * delta;
+    t.vx = (t.x - x) * STEP;
+    t.vy = (t.y - y) * STEP;
+    if (t.vx || t.vy) t.hull += clamp(angleDiff(Math.atan2(t.vy, t.vx), t.hull), -0.14, 0.14);
+  }
+  fire(t) {
+    if (t.cooldown) t.cooldown--;
+    if (t.cmd.fire && !t.cooldown) {
+      t.cooldown = rules.reload;
+      t.shots++;
+      const b = {
+        owner: t.id,
+        x: t.x,
+        y: t.y,
+        vx: Math.cos(t.angle) * rules.shotSpeed,
+        vy: Math.sin(t.angle) * rules.shotSpeed,
+        age: 0,
+        bounces: 0,
+      };
+      this.bullets.push(b);
+      this.emit("shot", { id: t.id, x: t.x, y: t.y, angle: t.angle });
+    }
+  }
+  hurt(t, amount, source) {
+    if (!t.hp) return;
+    const loss = Math.min(t.hp, amount);
+    t.hp -= loss;
+    if (source) {
+      source.damage += loss;
+      source.hits++;
+    }
+    this.emit("hit", { id: t.id, by: source?.id ?? null, x: t.x, y: t.y, loss, hp: t.hp });
+    if (!t.hp) {
+      if (source) source.kills++;
+      this.emit("out", { id: t.id, by: source?.id ?? null, x: t.x, y: t.y });
+    }
+  }
+  fly(b, live) {
+    if (++b.age > rules.shotLife) return false;
+    const hit = (x, y) => blocked(x, y, this.map.walls, rules.shotRadius);
+    const x = b.x + b.vx / STEP,
+      y = b.y + b.vy / STEP;
+    if (hit(x, y)) {
+      if (b.bounces++ >= rules.bounces) return false;
+      const h = hit(x, b.y),
+        v = hit(b.x, y);
+      if (h || !v) b.vx *= -1;
+      if (v || !h) b.vy *= -1;
+      this.emit("bounce", { id: b.owner, x: b.x, y: b.y });
+    } else {
+      b.x = x;
+      b.y = y;
+    }
+    const target = live.find((t) => t.hp && t.id !== b.owner && dist(t, b) <= R + rules.shotRadius);
+    if (!target) return true;
+    this.hurt(
+      target,
+      rules.damage,
+      this.tanks.find((t) => t.id === b.owner),
+    );
+    return false;
+  }
+  step() {
+    if (this.result) return;
+    const live = this.tanks.filter((t) => t.hp);
+    const s = this.tick / STEP,
+      z = this.zone;
+    z.active = s >= rules.shrinkAt;
+    z.radius = 730 * clamp((rules.closeAt - s) / (rules.closeAt - rules.shrinkAt), 0, 1);
+    if (s === rules.shrinkAt) this.emit("zone");
+    if (this.tick % (STEP / rules.decisionHz) === 0) this.decide(live);
+    for (const t of live) this.move(t, live);
+    for (const t of live) this.fire(t);
+    this.bullets = this.bullets.filter((b) => this.fly(b, live));
+    if (z.active && this.tick % 30 === 0)
+      for (const t of live) if (!z.radius || dist(t, z) > z.radius) this.hurt(t, rules.zoneDps / 2);
+    this.tick++;
+    const dead = live
+      .filter((t) => !t.hp)
+      .sort(
+        (a, b) => a.kills - b.kills || a.damage - b.damage || a.tie - b.tie || a.id.localeCompare(b.id),
+      );
+    dead.forEach((t, i) => {
+      t.place = live.length - i;
+      t.end = this.tick;
+    });
+    const left = live.filter((t) => t.hp);
+    if (left.length <= 1) {
+      if (left.length) {
+        left[0].place = 1;
+        left[0].end = this.tick;
+      }
+      this.result = this.tanks.slice().sort((a, b) => a.place - b.place);
+      this.emit("win", { id: this.result[0].id, tiebreak: !left.length });
+    }
+  }
+  archive(ids) {
+    return {
+      format: "tank-arena/1",
+      seed: this.seed,
+      map: this.map,
+      rules,
+      ticks: this.tick,
+      players: this.result.map((t) => ({
+        id: t.id,
+        name: t.name,
+        color: t.color,
+        style: t.style,
+        version: t.version ?? "1",
+        initial: t.initial,
+        place: t.place,
+        kills: t.kills,
+        damage: t.damage,
+        hp: t.hp,
+        shots: t.shots,
+        hits: t.hits,
+        end: t.end,
+        errors: t.errors,
+      })),
+      actions: Object.fromEntries(
+        this.tanks.filter((t) => ids.includes(t.id)).map((t) => [t.id, t.log]),
+      ),
+      events: this.events,
+    };
+  }
+}
+</script>
+    <script>"use strict";
+
+// One instance per tank per match. Subclasses own all mutable strategy state.
+class TankAgent {
+  constructor({ random }) {
+    if (new.target === TankAgent) throw Error("TankAgent 是抽象基类，请使用子类");
+    this.random = random;
+  }
+
+  decide(view) {
+    throw Error("请实现同步 decide(view) 方法");
+  }
+}
+
+function classToSpec(Agent) {
+  const decide = Agent.prototype?.decide;
+  if (
+    !(Agent.prototype instanceof TankAgent) ||
+    !Agent.meta ||
+    typeof decide !== "function" ||
+    decide === TankAgent.prototype.decide ||
+    decide.constructor.name !== "Function"
+  ) {
+    throw Error("角色类须继承 TankAgent、声明 static meta 并实现同步 decide(view)");
+  }
+  return {
+    ...Agent.meta,
+    create(context) {
+      const instance = new Agent(context);
+      return instance.decide.bind(instance);
+    },
+  };
+}
+</script>
+    <script>// A line-of-sight test against expanded wall rectangles.
+function clearPath(a, b, walls, r) {
+  return !walls.some(([x, y, w, h]) => {
+    let lo = 0,
+      hi = 1;
+    for (const [min, max, start, d] of [
+      [x - r, x + w + r, a.x, b.x - a.x],
+      [y - r, y + h + r, a.y, b.y - a.y],
+    ]) {
+      if (!d) {
+        if (start < min || start > max) return false;
+        continue;
+      }
+      const t = (min - start) / d,
+        u = (max - start) / d;
+      lo = Math.max(lo, Math.min(t, u));
+      hi = Math.min(hi, Math.max(t, u));
+      if (lo > hi) return false;
+    }
+    return true;
+  });
+}
+// Cache a graph of walkable corners, then search it when a wall blocks the target.
+function navigatorFor(walls) {
+  const points = [];
+  for (const [x, y, w, h] of walls)
+    for (const px of [x - 27, x + w + 27])
+      for (const py of [y - 27, y + h + 27])
+        if (!blocked(px, py, walls, R + 1)) points.push({ x: px, y: py });
+  const links = points.map((a) => points.filter((b) => a !== b && clearPath(a, b, walls, R)));
+  return (a, b) => {
+    if (clearPath(a, b, walls, R)) return b;
+    const costs = new Map(),
+      first = new Map(),
+      queue = new Set();
+    for (const p of points)
+      if (clearPath(a, p, walls, R)) {
+        costs.set(p, dist(a, p));
+        first.set(p, p);
+        queue.add(p);
+      }
+    while (queue.size) {
+      let best = Infinity,
+        q;
+      for (const p of queue) {
+        const v = costs.get(p) + dist(p, b);
+        if (v < best) {
+          best = v;
+          q = p;
+        }
+      }
+      if (clearPath(q, b, walls, R)) return first.get(q);
+      queue.delete(q);
+      for (const p of links[points.indexOf(q)]) {
+        const value = costs.get(q) + dist(q, p);
+        if (value < (costs.get(p) ?? Infinity)) {
+          costs.set(p, value);
+          first.set(p, first.get(q));
+          queue.add(p);
+        }
+      }
+    }
+    return b;
+  };
+}
+
+// Optional helpers for the built-in agents. The engine only requires decide(view).
+class Tactics {
+  constructor(random) {
+    this.random = random;
+    this.side = random() < 0.5 ? -1 : 1;
+  }
+
+  selectTarget({ self, enemies, walls }, hpWeight = 0) {
+    const score = (b) => dist(self, b) + (clearPath(self, b, walls, 6) ? 0 : 330) + hpWeight * b.hp;
+    return enemies.reduce((best, next) => (score(next) < score(best) ? next : best));
+  }
+
+  engage({ self: a, walls, bullets, zone, rules, tick }, b, { range, strafe, lead, dodge }) {
+    this.route ??= navigatorFor(walls);
+    if (this.random() < 0.045) this.side *= -1;
+    const d = dist(a, b);
+    const travel = Math.min(0.85, d / rules.shotSpeed) * lead;
+    const point = { x: b.x + b.vx * travel, y: b.y + b.vy * travel };
+    const visible = clearPath(a, b, walls, 6),
+      target = visible && clearPath(a, point, walls, 6) ? point : b;
+    const aim = Math.atan2(target.y - a.y, target.x - a.x);
+    let dx = 0,
+      dy = 0;
+    if ((zone.active && dist(a, zone) > zone.radius - 62) || !visible) {
+      const goal =
+        zone.active && dist(a, zone) > zone.radius - 62
+          ? blocked(zone.x, zone.y, walls)
+            ? { x: 600, y: 340 }
+            : zone
+          : b;
+      const p = this.route(a, goal),
+        u = Math.atan2(p.y - a.y, p.x - a.x);
+      dx = Math.cos(u);
+      dy = Math.sin(u);
+    } else {
+      const u = Math.atan2(b.y - a.y, b.x - a.x),
+        speed = clamp((d - range) / 50, -1, 1);
+      dx = Math.cos(u) * speed - Math.sin(u) * this.side * strafe;
+      dy = Math.sin(u) * speed + Math.cos(u) * this.side * strafe;
+      if (blocked(a.x + dx * 24, a.y + dy * 24, walls)) this.side *= -1;
+    }
+    let urgency = dodge;
+    for (const p of bullets) {
+      if (p.owner === a.id) continue;
+      const vx = p.vx / rules.shotSpeed,
+        vy = p.vy / rules.shotSpeed;
+      const t = ((a.x - p.x) * vx + (a.y - p.y) * vy) / rules.shotSpeed;
+      const cross = (a.y - p.y) * vx - (a.x - p.x) * vy;
+      if (t > 0 && t < urgency && Math.abs(cross) < 35) {
+        urgency = t;
+        dx = -vy * Math.sign(cross || 1);
+        dy = vx * Math.sign(cross || 1);
+      }
+    }
+    return {
+      dx: clamp(dx, -1, 1),
+      dy: clamp(dy, -1, 1),
+      aim,
+      fire: (visible || tick % 90 === 0) && Math.abs(angleDiff(aim, a.angle)) < 0.23,
+    };
+  }
+}
+
+      const loadErrors = [];
+      for (const [name, source] of [["gpt-6-3-astra-high.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class AstraHigh extends TankAgent {\n    static meta = {\n      id: \"gpt-6-3-astra-high\",\n      name: \"GPT-6-3-Astra-High\",\n      color: \"#c4fa68\",\n      style: \"预判反击\",\n      version: \"1.1\",\n    };\n    side = this.random() \u003c 0.5 ? -1 : 1;\n    focus = \"\";\n    /** @type {{x:number,y:number}[]} */\n    corners = [];\n    /** @type {number[][]} */\n    paths = [];\n\n    /** @param {Observation} view */\n    decide({ self: s, enemies, bullets, zone, walls, rules: r }) {\n      const { speed, shotSpeed, hz, radius, shotRadius } = r;\n      const hit = radius + shotRadius;\n      const period = hz / r.decisionHz;\n      const distance = (x = 0, y = 0) => Math.sqrt(x * x + y * y);\n      const diff = (a = 0, b = 0) => Math.atan2(Math.sin(a - b), Math.cos(a - b));\n      const blocked = (x = 0, y = 0, pad = radius) => {\n        if (x \u003c pad || x > r.width - pad || y \u003c pad || y > r.height - pad) return true;\n        for (const w of walls)\n          if (x > w[0] - pad && x \u003c w[0] + w[2] + pad && y > w[1] - pad && y \u003c w[1] + w[3] + pad)\n            return true;\n        return false;\n      };\n      // Intersect a swept segment with each expanded wall.\n      const clear = (x = 0, y = 0, u = 0, v = 0, pad = radius) => {\n        const ix = 1 / (u - x || 1e-9),\n          iy = 1 / (v - y || 1e-9);\n        for (const w of walls) {\n          const a = (w[0] - pad - x) * ix,\n            b = (w[0] + w[2] + pad - x) * ix;\n          const c = (w[1] - pad - y) * iy,\n            d = (w[1] + w[3] + pad - y) * iy;\n          if (Math.max(0, Math.min(a, b), Math.min(c, d)) \u003c= Math.min(1, Math.max(a, b), Math.max(c, d)))\n            return false;\n        }\n        return true;\n      };\n\n      // Prefer an open firing lane, a quick finish and continuity while turning.\n      const contacts = enemies.map((e) => {\n        const d = distance(e.x - s.x, e.y - s.y);\n        const visible = clear(s.x, s.y, e.x, e.y, shotRadius);\n        const bearing = Math.atan2(e.y - s.y, e.x - s.x);\n        const turn = Math.abs(diff(s.angle, bearing));\n        const cost =\n          d +\n          (visible ? 0 : 350) +\n          e.hp * 0.9 +\n          (e.hp \u003c= r.damage ? -60 : 0) +\n          35 * turn -\n          (this.focus === e.id ? 45 : 0);\n        return { e, d, visible, bearing, cost };\n      });\n      const target = contacts.reduce((a, b) => (a.cost \u003c= b.cost ? a : b));\n      const { e, d, visible, bearing } = target;\n      this.focus = e.id;\n      const zoneDistance = distance(s.x - zone.x, s.y - zone.y);\n      const escape = zone.active && zoneDistance > zone.radius - 78;\n      let gx = escape ? zone.x : e.x,\n        gy = escape ? zone.y : e.y;\n      if (escape && blocked(gx, gy)) gy -= radius * 2;\n      const routing = escape || !visible;\n      // Cache all-pairs distances between walkable corners. Only the two endpoints change.\n      if (routing && !clear(s.x, s.y, gx, gy)) {\n        const pts = this.corners;\n        if (!pts.length) {\n          const p = radius + 5;\n          for (const [x, y, w, h] of walls)\n            for (const u of [x - p, x + w + p])\n              for (const v of [y - p, y + h + p]) {\n                if (!blocked(u, v)) pts.push({ x: u, y: v });\n              }\n          const paths = (this.paths = pts.map((a) =>\n            pts.map((b) => (clear(a.x, a.y, b.x, b.y) ? distance(a.x - b.x, a.y - b.y) : Infinity)),\n          ));\n          for (let k = 0; k \u003c paths.length; k++) {\n            const row = paths[k];\n            for (const from of paths)\n              for (let j = 0; j \u003c pts.length; j++) from[j] = Math.min(from[j], from[k] + row[j]);\n          }\n        }\n        const ends = pts.map((p) => (clear(p.x, p.y, gx, gy) ? distance(p.x - gx, p.y - gy) : Infinity));\n        let best = Infinity;\n        pts.forEach((a, i) => {\n          const start = distance(a.x - s.x, a.y - s.y);\n          if (start \u003c 3 || !clear(s.x, s.y, a.x, a.y)) return;\n          for (let j = 0; j \u003c pts.length; j++) {\n            const cost = start + this.paths[i][j] + ends[j];\n            if (cost \u003c best) {\n              best = cost;\n              gx = a.x;\n              gy = a.y;\n            }\n          }\n        });\n      }\n\n      // Predict live shells at the same frame rate as the match, including ricochets.\n      const horizon = period * 5;\n      const threats = [];\n      for (const bullet of bullets) {\n        if (\n          bullet.owner === s.id ||\n          distance(s.x - bullet.x, s.y - bullet.y) > ((speed + shotSpeed) * horizon) / hz + hit + 15\n        )\n          continue;\n        let { x, y, bounces } = bullet,\n          vx = bullet.vx / hz,\n          vy = bullet.vy / hz;\n        for (let i = 1; i \u003c= horizon && bullet.age + i \u003c= r.shotLife; i++) {\n          if (blocked(x + vx, y + vy, shotRadius)) {\n            if (bounces++ >= r.bounces) break;\n            const h = blocked(x + vx, y, shotRadius),\n              v = blocked(x, y + vy, shotRadius);\n            if (h || !v) vx = -vx;\n            if (v || !h) vy = -vy;\n          } else {\n            x += vx;\n            y += vy;\n          }\n          const reach = (speed * i) / hz + hit + 18;\n          if ((x - s.x) ** 2 + (y - s.y) ** 2 \u003c reach * reach) threats.push({ x, y, i });\n        }\n      }\n\n      // Press during an enemy reload. Otherwise leave enough distance to sidestep.\n      const opening = e.cooldown - s.cooldown;\n      const duel = enemies.length === 1;\n      const crowded = contacts.filter((c) => c.d \u003c 385 && c.visible).length > 1;\n      const range = duel ? (opening > 19 && d \u003c 255 ? 75 : 199) : crowded ? 330 : 258;\n      const approach = Math.max(-1, Math.min(1, (d - range) / 55));\n      if (this.random() \u003c 0.065) this.side *= -1;\n      const goal = routing\n        ? Math.atan2(gy - s.y, gx - s.x)\n        : bearing + Math.atan2(this.side * 0.69, approach);\n      const stride = (speed * period) / hz;\n      let dx = 0,\n        dy = 0,\n        best = -Infinity;\n      // Re-plan every decision. Check full and partial moves against the predicted shell paths.\n      for (let k = -1; k \u003c 36; k++) {\n        const a = goal + ((k >= 24 ? (k - 24) * 2 : k) * Math.PI) / 12,\n          f = k \u003c 0 ? 0 : k \u003c 24 ? 1 : 0.5;\n        const ux = Math.cos(a) * f,\n          uy = Math.sin(a) * f;\n        const x = s.x + ux * stride,\n          y = s.y + uy * stride;\n        if (blocked(x, y)) continue;\n        let score = 16 * Math.cos(a - goal) * f + (3 * (s.vx * ux + s.vy * uy)) / speed;\n        let danger = 0;\n        for (const q of threats) {\n          const t = q.i / hz;\n          let px = s.x + ux * speed * t,\n            py = s.y + uy * speed * t;\n          if (q.i > period && blocked(px, py)) {\n            if (blocked(px, y)) px = x;\n            if (blocked(px, py)) py = y;\n          }\n          const gap = distance(q.x - px, q.y - py) - hit;\n          const risk = gap \u003c 2 ? 1000 + Math.max(0, -gap) * 6 : Math.max(0, 13 - gap) * 4;\n          danger = Math.max(danger, risk / (1 + 6 * t));\n        }\n        score -= danger;\n        // Leave clearance to finish a dodge, but permit tight turns around cover.\n        if (blocked(x + ux * stride, y + uy * stride)) score -= routing ? 3 : 14;\n        if (blocked(x, y, radius + 24)) score -= routing ? 1 : duel ? 10 : 6;\n        if (blocked(x, y, radius + 10)) score -= routing ? 1 : duel ? 13 : 8;\n        if (zone.active) score -= Math.max(0, distance(x - zone.x, y - zone.y) - zone.radius + 18) * 3;\n        for (const c of contacts) {\n          if (c.d > 440) continue;\n          const gap = distance(c.e.x - x, c.e.y - y);\n          if (gap \u003c 2 * radius) score -= 80;\n          if (c.visible) {\n            // Avoid being pinned at a wall by a rapidly closing opponent.\n            const futureGap = distance(c.e.x + 0.3 * c.e.vx - x, c.e.y + 0.3 * c.e.vy - y);\n            if (duel) score -= Math.max(0, 155 - futureGap) * 0.64;\n            const safe = duel ? (c.e.cooldown > 20 ? 75 : 175) : 215;\n            score -= Math.max(0, safe - gap) * (escape ? 0.25 : 1.1);\n            if (c.e.id !== e.id) score -= Math.max(0, 390 - gap) * (escape ? 0.18 : 1.05);\n            if (duel && gap \u003c 235 && c.e.cooldown \u003c= period) {\n              const ex = x - c.e.x,\n                ey = y - c.e.y,\n                co = Math.cos(c.e.angle),\n                si = Math.sin(c.e.angle);\n              const perp = Math.abs(ey * co - ex * si);\n              if (ex * co + ey * si > 0) score -= Math.max(0, 55 - perp) * 0.61;\n            }\n          }\n        }\n        // Distance alone rewards retreating all the way into a corner. Keep a lane\n        // open on at least one side, even if we must pass slightly closer to an enemy.\n        const edgeX = Math.min(x, r.width - x) - radius;\n        const edgeY = Math.min(y, r.height - y) - radius;\n        const exitRoom = Math.max(edgeX, edgeY);\n        score -= Math.max(0, 96 - exitRoom) * 2.7;\n        score -= Math.max(0, 33 - Math.min(edgeX, edgeY)) * 0.75;\n        if (!f && exitRoom \u003c 115) score -= 12;\n        if (score > best) {\n          best = score;\n          dx = ux;\n          dy = uy;\n        }\n      }\n\n      // Solve the intercept time, tracing the target up to the first wall.\n      const rx = e.x - s.x,\n        ry = e.y - s.y;\n      const dot = rx * e.vx + ry * e.vy,\n        den = shotSpeed ** 2 - e.vx ** 2 - e.vy ** 2;\n      const time = Math.min(0.68, (dot + Math.sqrt(dot * dot + den * d * d)) / den);\n      let tx = e.x,\n        ty = e.y;\n      const steps = Math.ceil(time * 20);\n      for (let i = 0; i \u003c steps; i++) {\n        const x = tx + (e.vx * time) / steps,\n          y = ty + (e.vy * time) / steps;\n        if (!blocked(x, ty)) tx = x;\n        if (!blocked(tx, y)) ty = y;\n      }\n      const lead = d \u003c 170 ? 0.93 : 0.85;\n      const ax = e.x + (tx - e.x) * lead,\n        ay = e.y + (ty - e.y) * lead;\n      const aim = clear(s.x, s.y, ax, ay, shotRadius) ? Math.atan2(ay - s.y, ax - s.x) : bearing;\n      const tolerance = r.turn / hz + Math.min(0.21, (hit * 0.65) / d);\n      const fire = visible && Math.abs(diff(aim, s.angle)) \u003c tolerance;\n      return { dx, dy, aim, fire };\n    }\n  },\n);\n"],["viper.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Viper extends TankAgent {\n    static meta = { id: \"viper\", name: \"Viper\", color: \"#39f6ba\", style: \"灵活游击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 190,\n        strafe: 0.78,\n        lead: 0.75,\n        dodge: 0.38,\n      });\n    }\n  },\n);\n"],["blaze.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Blaze extends TankAgent {\n    static meta = { id: \"blaze\", name: \"Blaze\", color: \"#ff6861\", style: \"近身突击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 65,\n        strafe: 0.22,\n        lead: 0.55,\n        dodge: 0.14,\n      });\n    }\n  },\n);\n"],["ghost.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Ghost extends TankAgent {\n    static meta = { id: \"ghost\", name: \"Ghost\", color: \"#bc91ff\", style: \"远程狙击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 390,\n        strafe: 0.26,\n        lead: 1,\n        dodge: 0.29,\n      });\n    }\n  },\n);\n"],["atlas.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Atlas extends TankAgent {\n    static meta = { id: \"atlas\", name: \"Atlas\", color: \"#ff994d\", style: \"稳守反击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 262,\n        strafe: 0.14,\n        lead: 0.85,\n        dodge: 0.4,\n      });\n    }\n  },\n);\n"],["echo.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Echo extends TankAgent {\n    static meta = { id: \"echo\", name: \"Echo\", color: \"#39e5ff\", style: \"预判追击\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 148,\n        strafe: 0.38,\n        lead: 1,\n        dodge: 0.24,\n      });\n    }\n  },\n);\n"],["flash.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Flash extends TankAgent {\n    static meta = { id: \"flash\", name: \"Flash\", color: \"#ffda4d\", style: \"高速绕袭\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 120,\n        strafe: 1,\n        lead: 0.5,\n        dodge: 0.34,\n      });\n    }\n  },\n);\n"],["frost.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Frost extends TankAgent {\n    static meta = { id: \"frost\", name: \"Frost\", color: \"#609dff\", style: \"极限闪避\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view);\n      return this.tactics.engage(view, target, {\n        range: 228,\n        strafe: 0.58,\n        lead: 0.6,\n        dodge: 0.56,\n      });\n    }\n  },\n);\n"],["nova.js","/// \u003creference path=\"../agent.d.ts\" />\nregisterAgent(\n  class Nova extends TankAgent {\n    static meta = { id: \"nova\", name: \"Nova\", color: \"#ff7ac2\", style: \"残血收割\", version: \"1.0\" };\n    tactics = new Tactics(this.random);\n\n    /** @param {Observation} view */\n    decide(view) {\n      const target = this.tactics.selectTarget(view, 4);\n      return this.tactics.engage(view, target, {\n        range: 176,\n        strafe: 0.45,\n        lead: 0.8,\n        dodge: 0.27,\n      });\n    }\n  },\n);\n"],["qwen4-max.js","/// \u003creference path=\"../agent.d.ts\" />\n// Qwen4-Max · 弹性猎杀：按装填差自适应交战距离，威胁场评分移动，迭代截击瞄准。\nregisterAgent(\n  class Qwen4Max extends TankAgent {\n    static meta = {\n      id: \"qwen4-max\",\n      name: \"Qwen4-Max\",\n      color: \"#a78bfa\",\n      style: \"弹性猎杀\",\n      version: \"1.1\",\n    };\n    side = this.random() \u003c 0.5 ? -1 : 1;\n    focus = \"\";\n    /** @type {{x:number,y:number}[]|null} */\n    nodes = null;\n    /** @type {number[][]} */\n    links = [];\n\n    /** @param {Observation} view */\n    decide({ self: s, enemies, bullets, walls, zone, rules: r, tick }) {\n      const { speed, shotSpeed, hz, radius, shotRadius } = r;\n      const hit = radius + shotRadius;\n      const period = hz / r.decisionHz;\n      const dist = (x = 0, y = 0) => Math.sqrt(x * x + y * y);\n      const diff = (a = 0, b = 0) => Math.atan2(Math.sin(a - b), Math.cos(a - b));\n      const blocked = (x = 0, y = 0, pad = radius) => {\n        if (x \u003c pad || x > r.width - pad || y \u003c pad || y > r.height - pad) return true;\n        for (const w of walls)\n          if (x > w[0] - pad && x \u003c w[0] + w[2] + pad && y > w[1] - pad && y \u003c w[1] + w[3] + pad)\n            return true;\n        return false;\n      };\n      // 线段与膨胀墙求交（slab 法），pad 为安全余量。\n      const clear = (x = 0, y = 0, u = 0, v = 0, pad = radius) => {\n        const ix = 1 / (u - x || 1e-9),\n          iy = 1 / (v - y || 1e-9);\n        for (const w of walls) {\n          const a = (w[0] - pad - x) * ix,\n            b = (w[0] + w[2] + pad - x) * ix,\n            c = (w[1] - pad - y) * iy,\n            d = (w[1] + w[3] + pad - y) * iy;\n          if (Math.max(0, Math.min(a, b), Math.min(c, d)) \u003c= Math.min(1, Math.max(a, b), Math.max(c, d)))\n            return false;\n        }\n        return true;\n      };\n\n      // 选敌：射线通畅优先，兼顾残血收割、炮塔转向成本与目标连续性。\n      const contacts = enemies.map((e) => {\n        const d = dist(e.x - s.x, e.y - s.y);\n        const visible = clear(s.x, s.y, e.x, e.y, shotRadius);\n        const bearing = Math.atan2(e.y - s.y, e.x - s.x);\n        const turn = Math.abs(diff(s.angle, bearing));\n        const cost =\n          d +\n          (visible ? 0 : 340) +\n          e.hp * 0.8 -\n          (e.hp \u003c= r.damage ? 70 : 0) +\n          30 * turn -\n          (this.focus === e.id ? 42 : 0);\n        return { e, d, visible, bearing, cost };\n      });\n      const target = contacts.reduce((a, b) => (a.cost \u003c= b.cost ? a : b));\n      const { e, d, visible, bearing } = target;\n      this.focus = e.id;\n\n      // 收圈优先：靠近圈边即向圈内安全点转移。\n      const zoneGap = dist(s.x - zone.x, s.y - zone.y);\n      const escape = zone.active && zoneGap > zone.radius - 108;\n      let gx = e.x,\n        gy = e.y;\n      if (escape) {\n        gx = zone.x;\n        gy = zone.y;\n        if (blocked(gx, gy)) {\n          outer: for (const ring of [40, 80, 120])\n            for (let k = 0; k \u003c 8; k++) {\n              const a = (k * Math.PI) / 4;\n              const x = zone.x + Math.cos(a) * ring,\n                y = zone.y + Math.sin(a) * ring;\n              if (!blocked(x, y)) {\n                gx = x;\n                gy = y;\n                break outer;\n              }\n            }\n        }\n      }\n      const routing = escape || !visible;\n      // 墙后寻路：缓存角点图，每次决策跑一遍 Dijkstra 取首跳。\n      if (routing && !clear(s.x, s.y, gx, gy)) {\n        if (!this.nodes) {\n          const p = radius + 6;\n          const pts = [];\n          for (const [x, y, w, h] of walls)\n            for (const u of [x - p, x + w + p])\n              for (const v of [y - p, y + h + p]) if (!blocked(u, v)) pts.push({ x: u, y: v });\n          this.nodes = pts;\n          this.links = pts.map((a) =>\n            pts.map((b) => (a !== b && clear(a.x, a.y, b.x, b.y) ? dist(a.x - b.x, a.y - b.y) : Infinity)),\n          );\n        }\n        const pts = this.nodes,\n          n = pts.length;\n        const g = new Array(n).fill(Infinity),\n          first = new Array(n).fill(-1),\n          done = new Array(n).fill(false);\n        for (let i = 0; i \u003c n; i++)\n          if (clear(s.x, s.y, pts[i].x, pts[i].y)) {\n            g[i] = dist(pts[i].x - s.x, pts[i].y - s.y);\n            first[i] = i;\n          }\n        let best = Infinity,\n          hop = -1;\n        for (let iter = 0; iter \u003c n; iter++) {\n          let u = -1,\n            low = Infinity;\n          for (let i = 0; i \u003c n; i++) if (!done[i] && g[i] \u003c low) ((low = g[i]), (u = i));\n          if (u \u003c 0) break;\n          done[u] = true;\n          if (clear(pts[u].x, pts[u].y, gx, gy)) {\n            const total = g[u] + dist(pts[u].x - gx, pts[u].y - gy);\n            if (total \u003c best) {\n              best = total;\n              hop = first[u];\n            }\n          }\n          for (let v = 0; v \u003c n; v++) {\n            const w = this.links[u][v];\n            if (w \u003c Infinity && g[u] + w \u003c g[v]) {\n              g[v] = g[u] + w;\n              first[v] = first[u];\n            }\n          }\n        }\n        if (hop >= 0) {\n          gx = pts[hop].x;\n          gy = pts[hop].y;\n        }\n      }\n\n      // 逐帧推演敌方炮弹（含一次反弹），收集半秒内可能触及自身的威胁点。\n      const horizon = period * 6;\n      const threats = [];\n      for (const b of bullets) {\n        if (\n          b.owner === s.id ||\n          dist(s.x - b.x, s.y - b.y) > ((speed + shotSpeed) * horizon) / hz + hit + 16\n        )\n          continue;\n        let { x, y, bounces } = b,\n          vx = b.vx / hz,\n          vy = b.vy / hz;\n        for (let i = 1; i \u003c= horizon && b.age + i \u003c= r.shotLife; i++) {\n          if (blocked(x + vx, y + vy, shotRadius)) {\n            if (bounces++ >= r.bounces) break;\n            const h = blocked(x + vx, y, shotRadius),\n              v = blocked(x, y + vy, shotRadius);\n            if (h || !v) vx = -vx;\n            if (v || !h) vy = -vy;\n          } else {\n            x += vx;\n            y += vy;\n          }\n          const reach = (speed * i) / hz + hit + 16;\n          if ((x - s.x) ** 2 + (y - s.y) ** 2 \u003c reach * reach) threats.push({ x, y, i });\n        }\n      }\n\n      // 弹性距离：敌装填我就绪则压上，我装填敌就绪则拉开，多方混战保持外圈。\n      const duel = enemies.length === 1;\n      const crowded = contacts.filter((c) => c.d \u003c 400 && c.visible).length > 1;\n      const opening = e.cooldown - s.cooldown;\n      const range = duel\n        ? opening > 16 && d \u003c 260\n          ? 80\n          : s.cooldown > 20 && e.cooldown \u003c= 6\n            ? 265\n            : 200\n        : crowded\n          ? 320\n          : 255;\n      const approach = Math.max(-1, Math.min(1, (d - range) / 60));\n      if (this.random() \u003c 0.06) this.side *= -1;\n      const desired = routing\n        ? Math.atan2(gy - s.y, gx - s.x)\n        : bearing + Math.atan2(this.side * 0.72, approach);\n\n      // 候选移动评分：对齐期望方向 + 威胁场 + 掩体余量 + 圈约束 + 角落惩罚。\n      const stride = (speed * period) / hz;\n      let dx = 0,\n        dy = 0,\n        best = -Infinity;\n      for (let k = -1; k \u003c 36; k++) {\n        const a = desired + ((k >= 24 ? (k - 24) * 2 : k) * Math.PI) / 12,\n          f = k \u003c 0 ? 0 : k \u003c 24 ? 1 : 0.5;\n        const ux = Math.cos(a) * f,\n          uy = Math.sin(a) * f;\n        const x = s.x + ux * stride,\n          y = s.y + uy * stride;\n        if (blocked(x, y)) continue;\n        let score = 15 * Math.cos(a - desired) * f + (2.5 * (s.vx * ux + s.vy * uy)) / speed;\n        let danger = 0;\n        for (const q of threats) {\n          const t = q.i / hz;\n          let px = s.x + ux * speed * t,\n            py = s.y + uy * speed * t;\n          if (q.i > period && blocked(px, py)) {\n            if (blocked(px, y)) px = x;\n            if (blocked(px, py)) py = y;\n          }\n          const gap = dist(q.x - px, q.y - py) - hit;\n          const risk = gap \u003c 3 ? 900 + Math.max(0, -gap) * 6 : Math.max(0, 14 - gap) * 4;\n          danger = Math.max(danger, risk / (1 + 5 * t));\n        }\n        score -= danger;\n        if (blocked(x + ux * stride, y + uy * stride)) score -= routing ? 3 : 13;\n        if (blocked(x, y, radius + 22)) score -= routing ? 1 : duel ? 9 : 6;\n        if (blocked(x, y, radius + 10)) score -= routing ? 1 : duel ? 12 : 8;\n        if (zone.active) score -= Math.max(0, dist(x - zone.x, y - zone.y) - zone.radius + 20) * 3;\n        for (const c of contacts) {\n          if (c.d > 450) continue;\n          const gap = dist(c.e.x - x, c.e.y - y);\n          if (gap \u003c 2 * radius) score -= 70;\n          if (c.visible) {\n            const future = dist(c.e.x + 0.3 * c.e.vx - x, c.e.y + 0.3 * c.e.vy - y);\n            if (duel) score -= Math.max(0, 150 - future) * 0.6;\n            const safe = duel ? (c.e.cooldown > 18 ? 80 : 170) : 210;\n            score -= Math.max(0, safe - gap) * (escape ? 0.3 : 1.1);\n            if (c.e.id !== e.id) score -= Math.max(0, 380 - gap) * (escape ? 0.2 : 0.95);\n            // 敌炮就绪且近距时，别站在其炮口射线上。\n            if (duel && gap \u003c 230 && c.e.cooldown \u003c= period) {\n              const ex = x - c.e.x,\n                ey = y - c.e.y,\n                co = Math.cos(c.e.angle),\n                si = Math.sin(c.e.angle);\n              if (ex * co + ey * si > 0) score -= Math.max(0, 55 - Math.abs(ey * co - ex * si)) * 0.6;\n            }\n          }\n        }\n        // 至少保留一条退路，避免退进角落被动挨打。\n        const edgeX = Math.min(x, r.width - x) - radius,\n          edgeY = Math.min(y, r.height - y) - radius;\n        const exit = Math.max(edgeX, edgeY);\n        score -= Math.max(0, 100 - exit) * 2.5;\n        score -= Math.max(0, 30 - Math.min(edgeX, edgeY)) * 0.7;\n        if (!f && exit \u003c 110) score -= 11;\n        if (score > best) {\n          best = score;\n          dx = ux;\n          dy = uy;\n        }\n      }\n\n      // 迭代解截击时间，再沿目标速度逐步追踪，撞墙即停，避免瞄进掩体。\n      let time = Math.min(0.7, d / shotSpeed);\n      for (let i = 0; i \u003c 3; i++) {\n        const px = e.x + e.vx * time,\n          py = e.y + e.vy * time;\n        time = Math.min(0.7, dist(px - s.x, py - s.y) / shotSpeed);\n      }\n      let tx = e.x,\n        ty = e.y;\n      const steps = Math.max(1, Math.ceil(time * 20));\n      for (let i = 0; i \u003c steps; i++) {\n        const x = tx + (e.vx * time) / steps,\n          y = ty + (e.vy * time) / steps;\n        if (!blocked(x, ty)) tx = x;\n        if (!blocked(tx, y)) ty = y;\n      }\n      const lead = d \u003c 170 ? 0.94 : 0.86;\n      const ax = e.x + (tx - e.x) * lead,\n        ay = e.y + (ty - e.y) * lead;\n      const aim = clear(s.x, s.y, ax, ay, shotRadius) ? Math.atan2(ay - s.y, ax - s.x) : bearing;\n      const tolerance = r.turn / hz + Math.min(0.2, (hit * 0.7) / Math.max(1, d));\n      const fire = (visible || (d \u003c 90 && tick % 30 === 0)) && Math.abs(diff(aim, s.angle)) \u003c tolerance;\n      return { dx, dy, aim, fire };\n    }\n  },\n);"]]) {
+        try { loadStrategy(source); }
+        catch (e) { loadErrors.push(name + " — " + e.message); }
+      }
+      if (loadErrors.length) alert(loadErrors.join("\n"));
+    </script>
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    <script>const screenCanvas = document.querySelector("canvas"),
+  ctx = screenCanvas.getContext("2d");
+const terrain = document.createElement("canvas"),
+  bg = terrain.getContext("2d"),
+  res = 2;
+for (const c of [screenCanvas, terrain]) {
+  c.width = W * res;
+  c.height = H * res;
+  c.getContext("2d").scale(res, res);
+}
+function box(c, x, y, w, h, color) {
+  c.fillStyle = color;
+  c.fillRect(x, y, w, h);
+}
+function line(c, x, y, u, v, color, width = 1) {
+  c.beginPath();
+  c.moveTo(x, y);
+  c.lineTo(u, v);
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.stroke();
+}
+function ring(c, x, y, r, color, width = 1, fill = false) {
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) {
+    c.fillStyle = color;
+    c.fill();
+  } else {
+    c.lineWidth = width;
+    c.strokeStyle = color;
+    c.stroke();
+  }
+}
+function gradient(c, x, y, u, v, ...colors) {
+  const g = c.createLinearGradient(x, y, u, v);
+  colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
+  return g;
+}
+function light(c, x, y, r, color) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, color.slice(0, 7) + "00");
+  box(c, x - r, y - r, r * 2, r * 2, g);
+}
+function drawTerrain(map) {
+  const c = bg,
+    rng = random(42);
+  box(c, 0, 0, W, H, "#09131e");
+  light(c, 596, 370, 774, "#23465a8a");
+  for (let x = 0; x <= W; x += 30) line(c, x, 0, x, H, x % 120 ? "#81b8df0e" : "#81b8df24");
+  for (let y = 30; y <= H; y += 30) line(c, 0, y, W, y, y % 120 === 30 ? "#81b8df22" : "#81b8df0e");
+  for (let x = 120; x < W; x += 120)
+    for (let y = 30; y < H; y += 120) {
+      line(c, x - 3, y, x + 3, y, "#9fd1ea50");
+      line(c, x, y - 3, x, y + 3, "#9fd1ea50");
+    }
+  for (let i = 0; i < 17000; i++) {
+    const s = rng() ** 6 * 1.6;
+    box(c, rng() * W, rng() * H, s, s, "#91c8ed32");
+  }
+  c.save();
+  c.translate(600, 390);
+  ring(c, 0, 0, 104, "#92cbe323", 2);
+  ring(c, 0, 0, 94, "#92cbe31a");
+  c.setLineDash([5, 8]);
+  ring(c, 0, 0, 77, "#92cbe335", 1.5);
+  c.setLineDash([]);
+  for (let i = 0; i < 4; i++) {
+    line(c, 0, 89, 0, 115, "#92cbe347", 3);
+    c.rotate(Math.PI / 2);
+  }
+  ring(c, 0, 0, 7, "#92cbe33a");
+  c.restore();
+  for (let i = 0; i < 2; i++) {
+    c.save();
+    if (i) {
+      c.translate(W, H);
+      c.rotate(Math.PI);
+    }
+    for (let x = 10; x < W; x += 10) box(c, x, 3, 1, x % 50 ? 4 : 9, "#91b8da48");
+    for (let y = 10; y < H; y += 10) box(c, 3, y, y % 50 ? 4 : 9, 1, "#91b8da48");
+    for (let x = 544; x < 660; x += 12) line(c, x, 11, x + 5, 4, "#77c7c455", 5);
+    c.restore();
+  }
+  for (const [x, y, w, h] of map.walls) {
+    c.shadowColor = "#020611";
+    c.shadowBlur = 18;
+    c.shadowOffsetY = 9;
+    box(c, x - 2, y - 2, w + 4, h + 8, "#040b13");
+    c.shadowColor = "transparent";
+    c.shadowOffsetY = 0;
+  }
+  for (const [x, y, w, h] of map.walls) {
+    c.save();
+    c.translate(x, y);
+    if (h > w) {
+      c.translate(w, 0);
+      c.rotate(Math.PI / 2);
+    }
+    const l = Math.max(w, h),
+      s = Math.min(w, h);
+    box(c, 0, 0, l, s, "#546979");
+    box(c, 0, 0, l, s - 4, gradient(c, 0, 0, 0, s, "#ecfbff", "#9fb8ca", "#8196ac"));
+    box(c, 1, 1, l - 2, 2, "#ecfbff");
+    box(c, 1, s - 5, l - 2, 1, "#d2e4f0");
+    box(c, 1, s - 2, l - 2, 1, "#142a3c");
+    for (let n = 0; n < l; n += 52) {
+      if (n && l - n > 16) {
+        box(c, n, 1, 1, s - 1, "#344a5b99");
+        box(c, n + 1, 1, 1, s - 4, "#e3f8ffba");
+      }
+    }
+    for (const k of [6, l - 6]) {
+      ring(c, k, s / 2 - 1, 1.8, "#deeeff", 1, true);
+      ring(c, k, s / 2 - 2, 1.7, "#506675", 1, true);
+    }
+    c.restore();
+  }
+}
+function tank(t) {
+  const c = ctx,
+    col = t.color;
+  c.save();
+  c.translate(t.x, t.y);
+  light(c, 0, 0, 55, col + "32");
+  c.save();
+  c.rotate(t.hull);
+  c.shadowColor = "#000";
+  c.shadowBlur = 12;
+  c.shadowOffsetY = 6;
+  box(c, -22, -19, 44, 38, "#040912");
+  c.shadowBlur = c.shadowOffsetY = 0;
+  for (let side of [-1, 1]) {
+    c.save();
+    c.scale(1, side);
+    box(c, -23, 11, 46, 10, "#030b12");
+    box(c, -22, 12, 44, 8, col + "77");
+    for (let j = -21; j <= 17; j += 5) {
+      box(c, j, 12, 4, 8, "#152639");
+      box(c, j, 13, 3, 6, col + "a0");
+      box(c, j, 18, 3, 2, col);
+    }
+    box(c, -15, 10, 30, 5, col);
+    box(c, -14, 10, 28, 2, "#fff7");
+    c.restore();
+  }
+  box(c, -20, -11, 39, 22, col);
+  box(c, -16, -10, 31, 20, "#101e2a");
+  box(c, 16, -9, 3, 18, col + "bb");
+  for (let k = -8; k < 9; k += 4) box(c, -20, k, 4, 2, "#051520");
+  for (const s of [-1, 1]) box(c, 17, s * 12 - 2, 4, 4, "#e5ffff");
+  c.restore();
+  c.rotate(t.angle);
+  box(c, 5, -5, 34, 10, "#020a14");
+  box(c, 10, -3.5, 28, 7, col);
+  box(c, 15, -3, 22, 2, "#fff9");
+  box(c, 17, 1, 20, 2, "#08182099");
+  box(c, 32, -5, 7, 10, col);
+  box(c, 33, -3, 6, 6, "#0b1422");
+  box(c, 37, -4, 2, 8, col);
+  ring(c, 0, 0, 15, "#050d17", 1, true);
+  ring(c, 0, 0, 12, col, 3.8);
+  ring(c, 0, 0, 8, col + "59", 1, true);
+  ring(c, 0, 0, 5.6, "#0a1620", 1, true);
+  ring(c, 1, 0, 3.2, col, 1, true);
+  box(c, -14, -3, 4, 6, col);
+  c.restore();
+}
+function label(t, index) {
+  const c = ctx,
+    col = t.color;
+  c.save();
+  c.font = "bold " + (screenCanvas.clientWidth < 525 ? 30 : 21) + 'px "Trebuchet MS",Arial,sans-serif';
+  c.textAlign = "center";
+  const width = c.measureText(t.name).width + 14;
+  const x = clamp(t.x, width / 2 + 3, W - width / 2 - 3);
+  let y = t.y < 78 ? t.y + 65 : t.y - 43;
+  for (const p of current.tanks.slice(0, index))
+    if (p.hp && Math.abs(x - p.x) < width && Math.abs(y - p.label) < 30)
+      y = y < t.y ? t.y + 59 : t.y - 43;
+  if (y > H - 14 || y < 20) y = t.y < 69 ? t.y + 59 : t.y - 43;
+  t.label = y;
+  c.lineWidth = 5;
+  c.strokeStyle = "#040b14";
+  c.lineJoin = "round";
+  c.strokeText(t.name, x, y);
+  c.fillStyle = col;
+  c.fillText(t.name, x, y);
+  box(c, x - 26, y + 5, 52, 6, "#030c14");
+  box(c, x - 25, y + 6, (50 * t.hp) / rules.hp, 4, col);
+  for (let hp = rules.damage; hp < rules.hp; hp += rules.damage)
+    box(c, x - 25 + (50 * hp) / rules.hp, y + 6, 1.3, 4, "#081520");
+  c.restore();
+}
+function projectile(x, y, dir, col, length) {
+  const c = ctx;
+  c.save();
+  c.translate(x, y);
+  c.rotate(dir);
+  const g = gradient(c, -length, 0, 0, 0, col + "00", col + "60", col);
+  c.beginPath();
+  c.moveTo(-length, 0);
+  c.lineTo(0, -3.3);
+  c.lineTo(0, 3.3);
+  c.fillStyle = g;
+  c.fill();
+  line(c, -length, 0, 0, 0, g, 1.5);
+  light(c, 0, 0, 19, col + "98");
+  ring(c, 0, 0, 6, col, 1, true);
+  ring(c, 0, 0, 3.5, "#f5ffff", 1, true);
+  c.restore();
+}
+let particles = [];
+function spark(e, col) {
+  const burst = e.type === "out",
+    size = burst ? 28 : 7;
+  for (let i = 0; i < size; i++) {
+    const a = Math.random() * Math.PI * 2,
+      v = (burst ? 230 : 100) * Math.random();
+    particles.push({
+      x: e.x,
+      y: e.y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v,
+      col: i % 3 ? col : "#fff",
+      time: current.tick,
+      life: (burst ? 32 : 15) * Math.random() + 5,
+    });
+  }
+}
+function paint() {
+  const c = ctx;
+  c.drawImage(terrain, 0, 0, W, H);
+  if (current.zone.active) {
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, W, H);
+    c.arc(600, 390, current.zone.radius, 0, Math.PI * 2, true);
+    c.fillStyle = "#ff3c4929";
+    c.fill("evenodd");
+    ring(c, 600, 390, current.zone.radius, "#ff7966", 3);
+    c.restore();
+  }
+  if (mode === "ready") {
+    const rays = [
+      [194, 0.08],
+      [216, -0.08],
+      [195, 0.18],
+      [166, 0],
+      [132, -0.21],
+      [184, -0.12],
+      [134, 0.52],
+      [157, 0.32],
+    ];
+    current.tanks.forEach((t, i) => {
+      let [l, d] = rays[i],
+        a = t.angle + d;
+      if (t.x === 540) a = -0.48;
+      if (t.x === 1076) a = 2.84;
+      t.angle = t.hull = a;
+      let n = 46;
+      for (; n < l; n += 4)
+        if (blocked(t.x + Math.cos(a) * n, t.y + Math.sin(a) * n, current.map.walls, 10)) break;
+      if (n > 95 && i !== 3)
+        projectile(t.x + Math.cos(a) * (n - 6), t.y + Math.sin(a) * (n - 6), a, t.color, n - 44);
+    });
+  }
+  for (const b of current.bullets)
+    projectile(b.x, b.y, Math.atan2(b.vy, b.vx), who(b.owner).color, Math.min(92, b.age * 7));
+  for (const t of current.tanks) if (t.hp) tank(t);
+  current.tanks.forEach((t, i) => {
+    if (t.hp) label(t, i);
+  });
+  particles = particles.filter((p) => current.tick - p.time < p.life);
+  for (const p of particles) {
+    const t = current.tick - p.time;
+    c.globalAlpha = 1 - t / p.life;
+    line(
+      c,
+      p.x + (p.vx * t) / 60,
+      p.y + (p.vy * t) / 60,
+      p.x + (p.vx * (t + 3)) / 60,
+      p.y + (p.vy * (t + 3)) / 60,
+      p.col,
+      3,
+    );
+  }
+  c.globalAlpha = 1;
+}
+</script>
+    <script>const $ = (id) => document.getElementById(id);
+const paths = {
+  book: "M12 6Q7 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q17 2 12 6V21",
+  code: "M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+  mute: "M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6",
+  sound: "M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8m3-11q7 7 0 14",
+  expand: "M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5",
+  small: "M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5",
+  map: "m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15",
+  down: "m6 9 6 6 6-6",
+  clock: "M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 9v5l3 1M10 2h4",
+  users:
+    "M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 3.5q6 3.5 0 7M18 15q4 1 4 6",
+  speed: "M3 19a10 10 0 1 1 18 0H3M12 15l5-6M6 12l1 1m5-6v1",
+  feed: "M3 12h4l3-8 4 16 3-8h4",
+  check: "m5 12 5 5 9-10",
+  play: "M6 4v16l13-8Z",
+  pause: "M6 5h3v14H6zm9 0h3v14h-3z",
+  close: "M5 5l14 14m0-14L5 19",
+  stop: "M5 5h14v14H5z",
+  save: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+  trophy: "M6 3h12v5q0 8-6 8T6 8zM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 4v5m-4 0h8",
+};
+function icon(name) {
+  return (
+    '<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" fill="' +
+    (["play", "stop", "pause"].includes(name) ? "currentColor" : "none") +
+    '"><path d="' +
+    paths[name] +
+    '"/></svg>'
+  );
+}
+function miniTank(color) {
+  return (
+    '<svg class="smallTank" viewBox="0 0 60 38" fill="' +
+    color +
+    '" aria-hidden="true">' +
+    '<path d="M4 23h47v6l-6 7H10l-7-7Z" fill="#080f1a"/><path d="M4 23h47v5l-6 6H11l-7-6Z" fill="none" stroke="' +
+    color +
+    '" stroke-width="2"/>' +
+    '<path d="M2 24v-4l5-5h5l4-10h19l4 5h16V8h5v7h-5v-1H39v2l8 1 6 7Z"/>' +
+    '<path d="M2 22h50v3H2zm10-7h27v2H12zm3-2 2-6h5l-2 6zm11-5h7v4h-7zm12 4h22v2H38z" fill="#0b1722" opacity=".63"/>' +
+    '<path d="M16 5h19v2H16zM7 16h6v2H7zm34-6h14v1H41zm-12 9h15v2H29z" fill="#fff" opacity=".6"/>' +
+    [13, 23, 33, 43]
+      .map(
+        (x) =>
+          '<circle cx="' +
+          x +
+          '" cy="28.5" r="3.3"/><circle cx="' +
+          x +
+          '" cy="28.5" r="1.4" fill="#0d1926"/>',
+      )
+      .join("") +
+    "</svg>"
+  );
+}
+document.querySelectorAll("[data-icon]").forEach((el) => {
+  el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon));
+  if (el.title) el.setAttribute("aria-label", el.title);
+});
+const escapeText = (s) =>
+  String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const who = (id) => registry.find((a) => a.id === id);
+const tag = (id) => '<b style="color:' + who(id).color + '">' + escapeText(who(id).name) + "</b>";
+const clock = (t) =>
+  [Math.floor(t / 3600), Math.floor(t / 60) % 60].map((v) => String(v).padStart(2, "0")).join(":");
+const dialog = document.querySelector("dialog");
+let selected = registry.slice(0, 8),
+  mode = "ready",
+  current,
+  feed = [],
+  sound = false,
+  context,
+  acc = 0,
+  last = 0,
+  frameId;
+$("map").innerHTML = maps.map((m, i) => '<option value="' + i + '">' + m.name + "</option>").join("");
+function syncUI() {
+  const ready = mode === "ready",
+    finished = mode === "done",
+    live = current.tanks.filter((t) => t.hp).length;
+  $("sideTitle").textContent = ready ? "参战智能体" : finished ? "对局排名" : "存活智能体";
+  $("count").innerHTML =
+    "<b>" + (ready ? selected.length : live) + "</b> / " + (ready ? 8 : selected.length);
+  $("count").hidden = finished;
+  $("all").hidden = !ready;
+  $("all").textContent = selected.length === 8 ? "清空" : registry.length > 8 ? "补满" : "全选";
+  $("mapName").textContent = current.map.name;
+  $("map").disabled = !ready;
+  $("mapLabel").children[2].hidden = !ready;
+  $("speed").disabled = finished;
+  $("status").textContent = {
+    ready: "等待开战",
+    play: current.zone.active ? "安全区收缩" : "对战中",
+    paused: "已暂停",
+    done: "已结束",
+  }[mode];
+  $("timer").textContent = clock(current.tick);
+  $("overlay").hidden = mode !== "paused";
+  $("overlay").textContent = "已暂停";
+  $("reset").hidden = ready || finished;
+  const [glyph, text] = {
+    ready: ["play", "开始对战"],
+    play: ["pause", "暂停对战"],
+    paused: ["play", "继续对战"],
+    done: ["trophy", "查看结算"],
+  }[mode];
+  $("mainBtn").innerHTML = icon(glyph) + text;
+  $("mainBtn").disabled = ready && selected.length < 2;
+  $("roster").className = ready && registry.length > 8 ? "overflow" : "";
+  const list = ready
+    ? registry
+    : finished
+      ? current.result
+      : current.tanks
+          .slice()
+          .sort((a, b) => Number(!a.hp) - Number(!b.hp) || b.kills - a.kills || a.place - b.place);
+  $("roster").innerHTML = list
+    .map((t) => {
+      const on = ready ? selected.includes(t) : t.hp > 0 || t.place === 1;
+      const info = ready
+        ? escapeText(t.style)
+        : finished
+          ? "#" + t.place + " · " + t.kills + " 杀"
+          : t.hp
+            ? t.hp + " HP · " + t.kills + " 杀"
+            : "已出局";
+      return (
+        '<button class="row ' +
+        (on ? "" : "off") +
+        (t.name.length > 11 ? " longName" : "") +
+        '" style="--tank:' +
+        t.color +
+        '" data-id="' +
+        t.id +
+        '" ' +
+        (ready ? 'aria-pressed="' + on + '"' : "disabled") +
+        ">" +
+        miniTank(t.color) +
+        "<strong>" +
+        escapeText(t.name) +
+        "</strong><small>" +
+        info +
+        "</small>" +
+        (ready
+          ? '<span class="check">' + icon("check") + "</span>"
+          : finished
+            ? ""
+            : '<span class="hp"><span style="width:' + (100 * t.hp) / rules.hp + '%"></span></span>') +
+        "</button>"
+      );
+    })
+    .join("");
+}
+function preview() {
+  mode = "ready";
+  feed = [];
+  particles = [];
+  current = new Match(selected, +$("map").value, 0, true);
+  drawTerrain(current.map);
+  syncUI();
+  paint();
+  $("feed").textContent =
+    selected.length < 2 ? "请至少选择 2 个智能体" : "已选择 " + selected.length + " 个智能体，等待开战";
+}
+$("roster").onclick = (e) => {
+  const id = e.target.closest("button")?.dataset.id;
+  if (!id || mode !== "ready") return;
+  const a = who(id);
+  if (selected.includes(a)) selected = selected.filter((t) => t !== a);
+  else if (selected.length < 8) selected = registry.filter((t) => selected.includes(t) || t === a);
+  else {
+    $("feed").textContent = "最多 8 个智能体，请先取消一个";
+    return;
+  }
+  const scroll = $("roster").scrollTop;
+  preview();
+  $("roster").scrollTop = scroll;
+  if (!e.detail) document.querySelector('[data-id="' + id + '"]').focus();
+};
+$("map").onchange = preview;
+$("all").onclick = () => {
+  if (selected.length === 8) selected = [];
+  else {
+    const extra = registry.filter((a) => !selected.includes(a)).slice(0, 8 - selected.length);
+    selected = registry.filter((a) => selected.includes(a) || extra.includes(a));
+  }
+  preview();
+};
+$("speed").onchange = () => {
+  $("rate").textContent = +$("speed").value + "×";
+};
+function report(message) {
+  feed.push("<time>" + clock(current.tick) + "</time>" + message);
+  $("feed").innerHTML = feed.at(-1);
+}
+function audioCue(freq, duration = 0.09, volume = 0.025) {
+  if (!sound) return;
+  const o = context.createOscillator(),
+    g = context.createGain(),
+    t = context.currentTime;
+  o.type = "triangle";
+  o.frequency.value = freq;
+  o.frequency.exponentialRampToValueAtTime(freq * 0.33, t + duration);
+  g.gain.value = volume;
+  g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  o.connect(g);
+  g.connect(context.destination);
+  o.start();
+  o.stop(t + duration);
+}
+$("sound").onclick = () => {
+  if (!context) context = new AudioContext();
+  context.resume();
+  sound = !sound;
+  $("sound").innerHTML = icon(sound ? "sound" : "mute");
+  $("sound").title = sound ? "关闭音效" : "打开音效";
+  $("sound").setAttribute("aria-label", $("sound").title);
+  audioCue(720);
+};
+$("full").onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+};
+$("full").hidden = !document.fullscreenEnabled;
+document.onfullscreenchange = () => {
+  $("full").innerHTML = icon(document.fullscreenElement ? "small" : "expand");
+  $("full").title = document.fullscreenElement ? "退出全屏" : "全屏";
+  $("full").setAttribute("aria-label", $("full").title);
+};
+function events(from) {
+  let refresh = false;
+  for (const e of current.events.slice(from)) {
+    switch (e.type) {
+      case "out":
+        report((e.by ? tag(e.by) : "安全区外伤害") + " 淘汰了 " + tag(e.id));
+        spark(e, who(e.id).color);
+        audioCue(120, 0.5, 0.2);
+        break;
+      case "zone":
+        report("安全区开始收缩");
+        refresh = true;
+        break;
+      case "shot":
+        audioCue(175, 0.12, 0.026);
+        break;
+      case "bounce":
+        spark(e, "#bdefff");
+        break;
+      case "hit":
+        spark(e, who(e.id).color);
+        refresh = true;
+        break;
+      case "error":
+        report(tag(e.id) + " 决策异常，本次停止行动");
+        break;
+      case "win":
+        report(tag(e.id) + (e.tiebreak ? " 在同帧决胜中获胜" : " 赢得对战"));
+        audioCue(1000, 0.48, 0.08);
+        break;
+    }
+  }
+  return refresh;
+}
+function frame(time) {
+  if (mode !== "play") return;
+  acc += (Math.min(100, time - last) * STEP * Number($("speed").value)) / 1000;
+  last = time;
+  const start = current.events.length;
+  while (acc >= 1 && !current.result) {
+    current.step();
+    acc--;
+  }
+  const refresh = events(start);
+  paint();
+  $("timer").textContent = clock(current.tick);
+  if (current.result) {
+    mode = "done";
+    syncUI();
+    result();
+    return;
+  }
+  if (refresh) syncUI();
+  frameId = requestAnimationFrame(frame);
+}
+function live() {
+  cancelAnimationFrame(frameId);
+  mode = "play";
+  syncUI();
+  last = performance.now();
+  frameId = requestAnimationFrame(frame);
+}
+$("mainBtn").onclick = () => {
+  if (mode === "done") return result();
+  if (mode === "play") {
+    mode = "paused";
+    syncUI();
+    return;
+  }
+  if (mode === "ready") {
+    acc = 0;
+    current = new Match(selected, +$("map").value, crypto.getRandomValues(new Uint32Array(1))[0]);
+    report(selected.length + " 个智能体进入战场");
+    audioCue(650);
+  }
+  live();
+};
+function modal(title, html) {
+  if (mode === "play") {
+    mode = "paused";
+    syncUI();
+  }
+  $("dialogTitle").textContent = title;
+  $("content").innerHTML = html;
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+$("close").onclick = () => dialog.close();
+dialog.onclick = (e) => {
+  if (e.target === dialog && e.target === e.currentTarget) {
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      dialog.close();
+  }
+};
+$("feedBtn").onclick = () =>
+  modal(
+    "对局战报",
+    feed.length
+      ? feed.map((item) => "<article>" + item + "</article>").join("")
+      : "开战后可在这里查看淘汰顺序和对局结果。",
+  );
+$("reset").onclick = () => {
+  modal(
+    "结束本局？",
+    '<p>提前结束将返回选角页，本局没有排名或操作存档。</p><div class="buttons"><button class="secondary" id="quit">结束本局</button><button class="primary" id="back">返回战场</button></div>',
+  );
+  $("quit").onclick = () => {
+    dialog.close();
+    preview();
+  };
+  $("back").onclick = () => dialog.close();
+};
+$("rulesBtn").onclick = () =>
+  modal(
+    "对战规则",
+    "<p><strong>自由混战</strong>　选择 2 至 8 个智能体。每局随机分配出生点，所有坦克性能相同，自动移动、转炮和开火。最后存活的智能体获胜。</p>" +
+      `<p><strong>统一性能</strong>　所有角色初始生命值 ${rules.hp}，最高移速 ${rules.speed} 单位/秒，炮塔每秒最多旋转 ${Math.round((rules.turn * 180) / Math.PI)}°，每秒决策 ${rules.decisionHz} 次。</p>` +
+      `<p><strong>火力</strong>　每 ${rules.reload / rules.hz} 秒可开一炮，弹速 ${rules.shotSpeed} 单位/秒，命中伤害 ${rules.damage}。炮弹最多反弹 ${rules.bounces} 次，不会伤到发射者。</p>` +
+      "<p><strong>决胜阶段</strong>　第 35 秒起安全区逐渐缩小，圈外每半秒扣 10 点生命。第 65 秒起全场扣血。如果最后几辆车在同一帧全部出局，依次比较击杀数、有效伤害，仍相同则按开局种子抽签。</p>" +
+      "<p><strong>观战与存档</strong>　点击地图名切换地图，右下角可以调速。点击战报查看淘汰记录。结算后可选角色保存 JSON 到 storage 目录，重新选角将清空本局记录。</p>",
+  );
+$("apiBtn").onclick = () => {
+  modal(
+    "智能体接口",
+    "<p>每个角色在 <strong>agents/</strong> 中拥有独立的 .js 文件。继承 TankAgent，声明 static meta，并实现同步方法 decide(view)。每局创建新实例，每秒决策 10 次。</p>" +
+      (mode === "ready"
+        ? '<p class="note">导入会在页面中执行代码，请仅选择已审查、可信的文件。可多选，刷新后需重新导入。</p><button id="pick" class="primary">导入本地策略</button><input type="file" id="files" hidden multiple accept=".js"><p id="importStatus" role="status"></p>'
+        : "<p>请返回选角页导入本地策略。</p>") +
+      '<pre>registerAgent(class Rook extends TankAgent {\n  static meta = {\n    id: "rook", name: "Rook",\n    color: "#c5f878", style: "直线追击"\n  };\n  decide({ self, enemies }) {\n    const target = enemies[0];\n    const aim = Math.atan2(\n      target.y - self.y, target.x - self.x\n    );\n    return { dx: Math.cos(aim),\n      dy: Math.sin(aim), aim, fire: true };\n  }\n});</pre>' +
+      '<p>移动分量 dx、dy 取 −1 到 1。aim 是炮塔目标角，从正右开始顺时针计弧度。fire 表示尝试开火。可读取敌人、墙体、炮弹、规则和安全区，详见 agent.d.ts。</p><p class="note">用实例字段保存本局记忆，用 this.random() 生成随机数。</p>',
+  );
+  if (mode !== "ready") return;
+  const picker = $("files"),
+    status = $("importStatus"),
+    button = $("pick");
+  button.onclick = () => picker.click();
+  picker.onchange = async () => {
+    const files = Array.from(picker.files);
+    button.disabled = true;
+    const added = [],
+      errors = [];
+    for (const file of files) {
+      try {
+        const source = await file.text();
+        if (!dialog.open || !picker.isConnected || mode !== "ready") return;
+        added.push(loadStrategy(source));
+      } catch (error) {
+        errors.push(file.name + " — " + error.message);
+      }
+    }
+    picker.value = "";
+    button.disabled = false;
+    if (added.length) {
+      preview();
+      $("roster").scrollTop = $("roster").scrollHeight;
+    }
+    status.textContent = [
+      added.length ? "已加入名单，关闭后请勾选参战角色。 " + added.map((a) => a.name).join("、") : "",
+      ...errors,
+    ].join("  ");
+  };
+};
+// The local server can resolve the project path. Standalone pages need a user-granted handle.
+const localStorageServer = document.documentElement.hasAttribute("data-local-storage");
+let archiveDirectory;
+async function saveArchive(data) {
+  const body = JSON.stringify(data);
+  if (localStorageServer) {
+    const response = await fetch("/storage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+    if (response.status !== 201) throw Error("写入失败，请检查本地服务和 storage 目录权限。");
+    return response.text();
+  }
+  if (!window.showDirectoryPicker)
+    throw Error("当前浏览器不支持选择目录。请用 Chrome 或 Edge 打开，或在项目中运行 node serve.cjs。");
+  if (!archiveDirectory) {
+    const handle = await window.showDirectoryPicker({ id: "tank-storage", mode: "readwrite" });
+    if (handle.name !== "storage") throw Error("请选择项目中的 storage 文件夹，本次未写入。");
+    archiveDirectory = handle;
+  }
+  const directory = archiveDirectory;
+  for (let copy = 0; ; copy++) {
+    const name = "tank-" + data.seed + (copy ? "-" + copy : "") + ".json";
+    try {
+      await directory.getFileHandle(name);
+      continue;
+    } catch (err) {
+      if (err.name !== "NotFoundError") throw err;
+    }
+    const file = await directory.getFileHandle(name, { create: true });
+    const writer = await file.createWritable();
+    await writer.write(body);
+    await writer.close();
+    return name;
+  }
+}
+
+function result() {
+  const t = current.result[0];
+  modal(
+    "对战结算",
+    '<p style="font-size:21px">' +
+      icon("trophy") +
+      "　" +
+      tag(t.id) +
+      " 获胜　<small>" +
+      clock(current.tick) +
+      "</small></p>" +
+      (current.events.at(-1).tiebreak ? "<p>最后的坦克同帧出局，已按决胜规则排名。</p>" : "") +
+      "<table><thead><tr><th>排名</th><th>智能体</th><th>击杀</th><th>伤害</th><th>存活</th><th>存档</th></tr></thead><tbody>" +
+      current.result
+        .map(
+          (t) =>
+            "<tr><td>" +
+            t.place +
+            "</td><td>" +
+            tag(t.id) +
+            "</td><td>" +
+            t.kills +
+            "</td><td>" +
+            t.damage +
+            "</td><td>" +
+            clock(t.end) +
+            '</td><td><input aria-label="保存 ' +
+            t.id +
+            '" type="checkbox" value="' +
+            t.id +
+            '" checked></td></tr>',
+        )
+        .join("") +
+      '</tbody></table><p class="note">勾选要保存操作的智能体。JSON 同时包含全局事件、地图和所有角色的成绩。重新选角将清空本局记录。</p><p id="archiveStatus" class="note" role="status"></p><div class="buttons"><button id="again" class="secondary">重新选角</button><button class="primary" id="export">' +
+      icon("save") +
+      "保存存档</button></div>",
+  );
+  const checks = Array.from($("content").querySelectorAll("input:checked"));
+  const selectedIds = () => checks.filter((el) => el.checked).map((el) => el.value);
+  const status = $("archiveStatus"),
+    save = $("export"),
+    again = $("again");
+  const hint = () =>
+    localStorageServer || archiveDirectory
+      ? "存档会写入 storage 文件夹，同名存档会自动编号。"
+      : "首次保存请在弹窗中选择项目里的 storage 文件夹，并允许写入。";
+  status.textContent = hint();
+  $("content").querySelector("table").onchange = () => {
+    save.disabled = !selectedIds().length;
+    status.textContent = hint();
+  };
+  again.onclick = () => {
+    dialog.close();
+    preview();
+  };
+  save.onclick = async () => {
+    const data = current.archive(selectedIds());
+    save.disabled = again.disabled = true;
+    checks.forEach((el) => (el.disabled = true));
+    status.textContent = "正在保存…";
+    try {
+      const file = await saveArchive(data);
+      status.textContent = "已保存到 storage/" + file;
+    } catch (err) {
+      archiveDirectory = undefined;
+      status.textContent =
+        err.name === "AbortError"
+          ? "已取消保存，本局记录仍在。"
+          : err.name === "NotAllowedError"
+            ? "没有写入权限，请重新选择 storage 并允许写入。"
+            : "存档未保存。" + err.message;
+    } finally {
+      save.disabled = again.disabled = false;
+      checks.forEach((el) => (el.disabled = false));
+    }
+  };
+}
+preview();
+</script>
+  </body>
+</html>
